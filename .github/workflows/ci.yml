@@ -54,7 +54,7 @@ jobs:
           find skills tools/mcp \( -path '*/scripts/*' -o -path '*/graders/*.sh' -o -path 'tools/mcp/*' \) -type f -print0 | xargs -0 -r shellcheck
 
   python:
-    uses: swarm-routing/.github/.github/workflows/reusable-python-ci.yml@c24fc1058a070cebdea7ea6ca8c9bc87750187f9 # main@2026-12-25
+    uses: swarm-routing/.github/.github/workflows/reusable-python-ci.yml@9edaf97923a408b72e22d7ec658a8e5a7ed604af # main@2026-12-25
     with:
       paths: tools
       tests: tools/checks/test_check_plugins.py tools/evals/test_grade.py tools/token-audit/test_token_audit.py tools/tracker-responses/test_responses.py tools/checks/test_mcp_launcher.py
@@ -69,7 +69,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: swarm-routing/.github/.github/workflows/reusable-codecov.yml@c24fc1058a070cebdea7ea6ca8c9bc87750187f9 # main@2026-12-25
+    uses: swarm-routing/.github/.github/workflows/reusable-codecov.yml@9edaf97923a408b72e22d7ec658a8e5a7ed604af # main@2026-12-25
     with:
       artifact: python-coverage
       flags: python
