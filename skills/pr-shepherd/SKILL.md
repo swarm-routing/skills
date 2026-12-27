@@ -147,6 +147,20 @@ names. A failure your change caused goes back to step 2. A failure on `main`
 too, or an infrastructure flake, is reported to the user, not worked around.
 A new review round may add threads: start again from step 1.
 
+**Checks that stay `queued`** can wait behind runs nobody needs any more: the
+org shares one pool of runners. In a `swarm-routing/.github` checkout with Go,
+list them (read-only; `GH_TOKEN` with Actions, Contents and Pull requests
+read):
+
+```bash
+go run ./cmd/stale-runs --repos <repos>   # superseded, branch gone; the last line counts them
+```
+
+Never look a run up by its `head_branch` yourself: `refs/pull/N/head` is no
+branch, and current runs then look stale (swarm-routing/.github#506). Report
+the stale runs to the user. **Do not pass `--cancel`** until
+swarm-routing/.github#1428 is closed, and after that only when the user asks.
+
 ## 5. Merge, only when the user asked for it
 
 Merge only PRs the user asked you to merge, and never a draft.
