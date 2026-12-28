@@ -262,9 +262,16 @@ def grade(workspace, evals, write=False, out=print):
             results.append((text, passed, evidence))
         if write and results:
             merged = merge(load_grading(run_dir), results)
-            with open(os.path.join(run_dir, "grading.json"), "w", encoding="utf-8") as f:
+            # beside it, then renamed: an interruption cannot lose the judge's results;
+            # the new file is its owner's alone, or has the mode of the one it replaces
+            path = os.path.join(run_dir, "grading.json")
+            fd, new = tempfile.mkstemp(prefix="grading.json.", dir=run_dir)
+            with open(fd, "w", encoding="utf-8") as f:
                 json.dump(merged, f, indent=2, ensure_ascii=False)
                 f.write("\n")
+            if os.path.exists(path):
+                shutil.copymode(path, new)
+            os.replace(new, path)
     compared = counts["agree"] + counts["differ"]
     out(
         f"grade: {len(runs)} run(s); script graders {counts['pass']} passed, "
@@ -338,7 +345,7 @@ def self_test():
             "summary": {"passed": 1, "failed": 1, "total": 2, "pass_rate": 0.5},
             "timing": {"total_duration_seconds": 1.0},
         }
-        put("ws/demo/with_skill/grading.json", json.dumps(hand))
+        put("ws/demo/with_skill/grading.json", json.dumps(hand), 0o640)
         lines = []
         counts = grade(ws, [os.path.join(tmp, "evals")], write=True, out=lines.append)
         text = "\n".join(lines)
@@ -378,6 +385,11 @@ def self_test():
             g["summary"] == {"passed": 3, "failed": 0, "total": 3, "pass_rate": 1.0},
         )
         expect("other keys are kept", g.get("timing") == {"total_duration_seconds": 1.0})
+        expect(
+            "the file keeps its mode, and nothing is left beside it",
+            os.stat(os.path.join(good, "grading.json")).st_mode & 0o777 == 0o640
+            and sorted(os.listdir(good)) == ["grading.json", "outputs", "repo"],
+        )
         run1 = os.path.join(ws, "demo", "without_skill", "run-1", "grading.json")
         with open(run1, encoding="utf-8") as f:
             g1 = json.load(f)
