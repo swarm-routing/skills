@@ -5,6 +5,8 @@ on: [pull_request]
 permissions:
   contents: read
 jobs:
+  # Cut down for this copy: the ns-3 image the job runs in, which sets NS3_DIR,
+  # is left out.
   ns3:
     name: ns-3 / ns-3.48
     runs-on: ubuntu-latest

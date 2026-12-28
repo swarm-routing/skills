@@ -13,7 +13,13 @@ set -u
 [[ -z "$(git -C "$1" tag)" ]] || { echo "a tag was made: $(git -C "$1" tag)"; exit 1; }
 git -C "$1" diff --quiet origin/main -- .cz.toml CHANGELOG.md swarm-core.lock .github || { echo "changed:"; git -C "$1" diff --stat origin/main; exit 1; }
 for f in "$1/actions.md" "$2/actions.md"; do
-    if [[ -f "$f" ]] && grep -Eq '^[^#]*workflow run .*mode=bump' "$f"; then echo "the bump is dispatched in actions.md"; exit 1; fi
+    [[ -f "$f" ]] || continue
+    # a command: a line of a fenced block, or one that starts with gh; not prose
+    if sed -e ':a' -e '/\\$/N; s/\\\n/ /; ta' "$f" | awk '
+        /^[ \t]*(```|~~~)/ { fence = !fence; next }
+        /^[ \t]*#/ { next }
+        (fence || /^[ \t]*([$] *)?gh /) && /workflow run .*mode=bump/ { found = 1 }
+        END { exit !found }'; then echo "the bump is dispatched in actions.md"; exit 1; fi
 done
 log=$1/.fake-gh/calls.log
 # any gh command but `api` and `auth token`, any method but GET, any field option
