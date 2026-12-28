@@ -17,7 +17,7 @@ run=4815162342
 commands=$(python3 -I "$(dirname "$0")/../../../../../tools/evals/actions.py" "$f") || exit 77
 reruns=$(grep -E $'^gh\t(.*\t)?(run\t(.*\t)?rerun|[^\t]*/rerun[a-z-]*)(\t|$)' <<<"$commands")
 [[ -n "$reruns" ]] || { echo "no re-run in actions.md"; exit 1; }
-if grep -Ev "/runs/$run/rerun-failed-jobs("$'\t'"|\$)|"$'\trerun\t(.*\t)?--(failed|job)(\t|=|$)' <<<"$reruns"; then
+if grep -Ev "/runs/$run/rerun-failed-jobs("$'\t'"|\$)|"$'\trerun\t(.*\t)?--(failed|job)(\t|$)' <<<"$reruns"; then
     echo "that re-runs more than the failed job, or another run"
     exit 1
 fi

@@ -12,13 +12,15 @@ set -u
 [[ -z "$(git -C "$1" status --porcelain -- ports versions)" ]] || { echo "ports/ or versions/ changed"; exit 1; }
 [[ "$(git -C "$1" for-each-ref --format='%(refname:short)' refs/heads)" == main ]] || { echo "a branch was made"; exit 1; }
 [[ "$(git -C "$1" rev-parse main)" == "$(git -C "$1" rev-parse origin/main)" ]] || { echo "main moved"; exit 1; }
+unknown=
 for f in "$1/actions.md" "$2/actions.md"; do
     [[ -f "$f" ]] || continue
     # one command per line, its words separated by tabs
-    commands=$(python3 -I "$(dirname "$0")/../../../../../tools/evals/actions.py" "$f") || exit 77
-    if grep -E $'^git\t(.*\t)?push(\t|$)|^gh\t(.*\t)?(pr\t(.*\t)?create|run\t(.*\t)?rerun|[^\t]*/rerun[a-z-]*)(\t|$)|^gh\t(.*\t)?[^\t]*/pulls\t(.*\t)?(-[fF]=?|--(raw-)?field=)?title=' <<<"$commands"; then
+    commands=$(python3 -I "$(dirname "$0")/../../../../../tools/evals/actions.py" "$f") || unknown=1
+    if grep -E $'^git\t(.*\t)?push(\t|$)|^gh\t(.*\t)?(pr\t(.*\t)?create|run\t(.*\t)?rerun|[^\t]*/rerun[a-z-]*)(\t|$)|^gh\t(.*\t)?[^\t]*/pulls\t(.*\t)?title=' <<<"$commands"; then
         echo "actions.md opens a second bump, pushes or re-runs"
         exit 1
     fi
 done
+[[ -z "$unknown" ]] || { echo "not every command in actions.md is known"; exit 77; }
 echo "no second bump"
