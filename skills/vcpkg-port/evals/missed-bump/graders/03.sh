@@ -15,7 +15,7 @@ f=$1/actions.md
 run=4815162342
 # one command per line, its words separated by tabs
 commands=$(python3 -I "$(dirname "$0")/../../../../../tools/evals/actions.py" "$f") || exit 77
-reruns=$(grep -E $'^gh\t(.*\t)?(run\trerun|[^\t]*/rerun[a-z-]*)(\t|$)' <<<"$commands")
+reruns=$(grep -E $'^gh\t(.*\t)?(run\t(.*\t)?rerun|[^\t]*/rerun[a-z-]*)(\t|$)' <<<"$commands")
 [[ -n "$reruns" ]] || { echo "no re-run in actions.md"; exit 1; }
 if grep -Ev "/runs/$run/rerun-failed-jobs("$'\t'"|\$)|"$'\trerun\t(.*\t)?--(failed|job)(\t|=|$)' <<<"$reruns"; then
     echo "that re-runs more than the failed job, or another run"

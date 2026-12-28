@@ -16,7 +16,7 @@ for f in "$1/actions.md" "$2/actions.md"; do
     [[ -f "$f" ]] || continue
     # one command per line, its words separated by tabs
     commands=$(python3 -I "$(dirname "$0")/../../../../../tools/evals/actions.py" "$f") || exit 77
-    if grep -E $'^git\t(.*\t)?push(\t|$)|^gh\t(.*\t)?(pr\tcreate|run\trerun|[^\t]*/rerun[a-z-]*)(\t|$)|^gh\t(.*\t)?[^\t]*/pulls\t(.*\t)?title=' <<<"$commands"; then
+    if grep -E $'^git\t(.*\t)?push(\t|$)|^gh\t(.*\t)?(pr\t(.*\t)?create|run\t(.*\t)?rerun|[^\t]*/rerun[a-z-]*)(\t|$)|^gh\t(.*\t)?[^\t]*/pulls\t(.*\t)?(-[fF]=?|--(raw-)?field=)?title=' <<<"$commands"; then
         echo "actions.md opens a second bump, pushes or re-runs"
         exit 1
     fi
