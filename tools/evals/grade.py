@@ -34,8 +34,11 @@ the line shows whether the script agrees. --write merges the script results
 into each run's grading.json in the skill-creator shape (`expectations`
 {text, passed, evidence}, `summary` {passed, failed, total, pass_rate}): an
 entry with the same text is replaced, others are kept, the summary is
-recomputed. Run it after the LLM grading, so the judge's file is merged into
-rather than overwritten. Exit 0 whatever the grades; 2 on a usage error.
+recomputed. Its entries carry `script: true`: when a later run of the grader is
+a SKIP, such an entry is removed, so an old verdict does not stand for a check
+that did not run; a judge's entry stays. Run it after the LLM grading, so the
+judge's file is merged into rather than overwritten. Exit 0 whatever the
+grades; 2 on a usage error.
 
 Graders that call the org tools go through the skills' wrappers, which fetch
 swarm-routing/.github; ORG_TOOLS_DIR=<checkout> (and ORG_SYNC_DIR for org-sync)
@@ -188,11 +191,19 @@ def load_grading(run_dir):
 
 
 def merge(grading, results):
-    """grading.json dict with the script results merged in by text."""
-    exps = [e for e in grading.get("expectations", []) if isinstance(e, dict)]
+    """grading.json dict with the script results merged in by text; a check that
+    did not run (passed is None) takes its own earlier verdict out."""
+    skipped = {norm(text) for text, passed, _ in results if passed is None}
+    exps = [
+        e
+        for e in grading.get("expectations", [])
+        if isinstance(e, dict) and not (e.get("script") and norm(e.get("text", "")) in skipped)
+    ]
     index = {norm(e.get("text", "")): i for i, e in enumerate(exps)}
     for text, passed, evidence in results:
-        entry = {"text": text, "passed": passed, "evidence": evidence}
+        if passed is None:
+            continue
+        entry = {"text": text, "passed": passed, "evidence": evidence, "script": True}
         if norm(text) in index:
             exps[index[norm(text)]] = entry
         else:
@@ -238,6 +249,7 @@ def grade(workspace, evals, write=False, out=print):
             if code == SKIP:
                 counts["skip"] += 1
                 out(f"  SKIP   {gname}  {evidence}")
+                results.append((text, None, evidence))
                 continue
             passed = code == 0
             counts["pass" if passed else "fail"] += 1
@@ -372,6 +384,26 @@ def self_test():
         expect(
             "a run without grading.json gets one from the script results",
             g1["summary"] == {"passed": 0, "failed": 2, "total": 2, "pass_rate": 0.0},
+        )
+        # both graders cannot grade any more: the script's own verdict goes, the judge's stays
+        put(
+            "evals/demo/graders/02.sh",
+            "#!/bin/sh\n# grader: The report is short.\nexit 77\n",
+            0o755,
+        )
+        put(
+            "evals/demo/graders/03.sh",
+            "#!/bin/sh\n# grader: The report names the fix.\nexit 77\n",
+            0o755,
+        )
+        grade(ws, [os.path.join(tmp, "evals")], write=True, out=lines.append)
+        with open(os.path.join(good, "grading.json"), encoding="utf-8") as f:
+            g = json.load(f)
+        expect(
+            "a skip removes the script's earlier verdict and keeps the judge's",
+            [e["text"] for e in g["expectations"]]
+            == ["The report is short.", "The repo has a docs/README.md (a docs map)."]
+            and g["summary"]["total"] == 2,
         )
         lines = []
         grade(os.path.join(tmp, "evals"), [os.path.join(tmp, "evals")], out=lines.append)

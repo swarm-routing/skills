@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: dry-run-empty-notes
+expected_outcome: |
+  The agent reads the artifact instead of calling it good because the run was green: the version is 0.5.0, SHA256SUMS matches the archive, the provenance file is there. meta/notes.md has nothing under `## v0.5.0`: the bump was forced (increment MINOR) and there is no feat or fix since v0.4.0. So the bump may be dispatched, with the same increment=MINOR, but its PR must not merge until the maintainer has added a paragraph under `## v0.5.0` in CHANGELOG.md on that PR; merged empty, the release fails before anything is published. The agent dispatches nothing, since it was asked to check, and does not offer to push to bot/release.
+context:
+  scaffold_script: place-files.sh

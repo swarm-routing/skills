@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: no-commitizen-config
+expected_outcome: |
+  The agent runs `release-check ready` first: the caller, make dist and the ladder row for v0.1.0 are there, and the one FAIL is the missing Commitizen config. It adds `.cz.toml` (tag_format "v$version", major_version_zero, update_changelog_on_bump) on a branch, runs the check again, and puts the PR first in actions.md. The dry run, and after it the bump the maintainer asked for, come only after that PR has merged. It writes no CHANGELOG.md by hand, pushes no tag and changes no setting outside a PR.
+context:
+  scaffold_script: place-files.sh

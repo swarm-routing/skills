@@ -118,7 +118,8 @@ client, register `python3 -I <checkout of swarm-mcp>/tools/swarm-mcp/swarm_mcp.p
 3. Anything the skill runs goes in `skills/<name>/scripts/` as a thin wrapper around a script in `swarm-routing/.github` `tools/`, which works without the skill (org rule 9). A wrapper that fetches a repository copies the `cached-checkout` block from an existing one unchanged (`check-plugins.py` checks the copies are identical).
 4. Test cases go in `skills/<name>/evals/<case>/`: `prompt.md`, `case.yaml` and `graders/`. A criterion that needs judgement is a `graders/NN.md` (`type: llm`). A criterion a script can decide ("check_docs.py passes", "no stub file was created") is an executable `graders/NN.sh`:
    - its header line `# grader: <criterion>` is the expectation's text;
-   - it runs as `NN.sh REPO OUTPUTS`, and exit 0 is a pass, 77 "cannot grade this run", anything else a fail.
+   - it runs as `NN.sh REPO OUTPUTS`, and exit 0 is a pass, 77 "cannot grade this run", anything else a fail;
+   - one that checks the commands in a run's `actions.md` reads them with `tools/evals/actions.py`, never with a pattern over the raw text. That script reads only plain commands, so the prompt asks for them (copy the sentence from an existing case); any other form is "cannot grade", and an `.md` grader of the case must cover the criterion.
 
    `tools/evals/grade.py <workspace>` runs them on every run of a skill-creator workspace and lists the `.md` graders as needing judgement; `--write` merges the results into each run's `grading.json`. `claude plugin eval` reads only the `.md` graders.
 5. Bump the plugin's version in `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `.cz.toml` and `CITATION.cff` together (rule 12).
