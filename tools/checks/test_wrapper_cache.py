@@ -27,6 +27,7 @@ Cases:
 """
 
 import os
+import resource
 import shutil
 import signal
 import subprocess
@@ -506,6 +507,48 @@ def main():
         check(
             p.returncode == 0 and not os.path.exists(lock),
             f"without flock, an abandoned chain that names our own pid is taken over: {err.strip()!r}",
+        )
+
+        # errexit inside the command substitution (as in POSIX mode): a lock whose
+        # chain already has its start is still taken over.
+        cache = os.path.join(base, "cache-errexit")
+        lock = abandoned_lock(cache, dead.pid)
+        with open(os.path.join(lock, "heir.none"), "w") as f:
+            f.write(f"{dead.pid}-abcdef\n")
+        p = start(env_for(base, cache, nopid_path, POSIXLY_CORRECT="1"))
+        _, err = p.communicate(timeout=60)
+        check(
+            p.returncode == 0 and not os.path.exists(lock),
+            f"without flock, with errexit inherited, a lock is taken over: {err.strip()!r}",
+        )
+
+        # A run that cannot write its owner file leaves nothing in the next one's way.
+        def no_writes():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            resource.setrlimit(resource.RLIMIT_FSIZE, (0, resource.RLIM_INFINITY))
+
+        cache = os.path.join(base, "cache-full")
+        env = env_for(base, cache, nopid_path)
+        codes = []
+        for limit in (no_writes, None):
+            p = subprocess.Popen(
+                [W["fidelity"]],
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                start_new_session=True,
+                preexec_fn=limit,
+            )
+            try:
+                _, err = p.communicate(timeout=8)
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
+                _, err = p.communicate()
+            codes.append(p.returncode)
+        check(
+            codes[0] > 0 and codes[1] == 0,
+            f"without flock, a run whose writes fail stops, and the next one runs: {codes} {err.strip()!r}",
         )
 
         # token-audit installed alone: offline falls back to the last snapshot.

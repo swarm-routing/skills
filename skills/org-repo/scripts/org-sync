@@ -19,7 +19,7 @@ set -euo pipefail
 # snapshot this ref last used. SWARM_ROUTING_GIT replaces https://github.com/swarm-routing.
 # Call it as dir=$(cached_checkout ...): the lock ends with that subshell.
 cached_checkout() {
-    local repo=$1 ref=$2 offline=${3:-} key cache rc owner me lock_tmp left
+    local repo=$1 ref=$2 offline=${3:-} key cache rc owner me lock_tmp left named
     # a ref of letters, digits, dots and hyphens is its own dir name; any other is
     # _ and its bytes in hex, so two refs never share a dir
     if printf '%s' "$ref" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9.-]*$'; then
@@ -44,8 +44,13 @@ cached_checkout() {
     # as pids are reused. `ln` creates an heir file whole or fails, so one waiter takes
     # over, and only the owner removes lock.d.
     lock_tmp=$(mktemp -d "$cache/.tmp.XXXXXX") || return 1 # a name no callee has: the trap reads it
-    me=$(sh -c 'echo "$PPID"')-${lock_tmp##*.} # this subshell's pid
-    printf '%s\n' "$me" >"$lock_tmp/owner"
+    # sh's parent is this subshell; in a command substitution it could be another one
+    if ! { sh -c 'echo "$PPID"' >"$lock_tmp/pid" && me=$(cat "$lock_tmp/pid")-${lock_tmp##*.} &&
+        printf '%s\n' "$me" >"$lock_tmp/owner"; }; then
+        echo "cached_checkout: cannot write to $cache" >&2
+        rm -rf "$lock_tmp"
+        return 1
+    fi
     trap 'cached_checkout_unlock "$cache" "$lock_tmp" "$me"; exit 1' HUP INT TERM
     rc=1
     for _ in $(seq 600); do
@@ -65,16 +70,20 @@ cached_checkout() {
         # lock.d may be another one by now: it is ours only if the chain ends here
         if [ -n "$owner" ] && ln "$lock_tmp/owner" "$cache/lock.d/heir.$owner" 2>/dev/null &&
             [ "$(cached_checkout_owner "$cache")" = "$me" ]; then
-            # an older version of this block reads and writes only lock.d/pid: keep the
-            # first owner it named as the chain's start, then name this run there
-            cat "$cache/lock.d/pid" >"$lock_tmp/first" 2>/dev/null &&
-                ln "$lock_tmp/first" "$cache/lock.d/heir.none" 2>/dev/null
-            echo "${me%%-*}" >"$cache/lock.d/pid"
-            [ -z "$left" ] || echo "cached_checkout: taking over $left" >&2
-            rc=0
-            cached_checkout_locked "$repo" "$ref" "$offline" "$cache" || rc=$?
-            left=ours
-            break
+            named=
+            cached_checkout_name "$cache" "$lock_tmp" 2>/dev/null && named=1
+            # an older version may have removed lock.d before it could read our pid there
+            if [ "$(cached_checkout_owner "$cache")" = "$me" ]; then
+                if [ -n "$named" ]; then
+                    [ -z "$left" ] || echo "cached_checkout: taking over $left" >&2
+                    rc=0
+                    cached_checkout_locked "$repo" "$ref" "$offline" "$cache" || rc=$?
+                else
+                    echo "cached_checkout: cannot write to $cache" >&2
+                fi
+                left=ours
+                break
+            fi
         fi
         left=
         sleep 1
@@ -90,6 +99,14 @@ cached_checkout_owner() {
     owner=$(cat "$1/lock.d/heir.none" 2>/dev/null) || owner=$(cat "$1/lock.d/pid" 2>/dev/null) || owner=
     while [ -n "$owner" ] && next=$(cat "$1/lock.d/heir.$owner" 2>/dev/null); do owner=$next; done
     printf '%s\n' "${owner:-none}"
+}
+# name the new owner in lock.d/pid, all that an older version of this block reads and
+# writes, after keeping the first owner that version named there as the chain's start
+cached_checkout_name() {
+    if [ ! -e "$1/lock.d/heir.none" ]; then
+        cat "$1/lock.d/pid" >"$2/first" && ln "$2/first" "$1/lock.d/heir.none" || return 1
+    fi
+    cat "$2/pid" >"$1/lock.d/pid"
 }
 # remove lock.d if it is ours (moved away first, so no waiter sees half of it), and our files
 cached_checkout_unlock() {
