@@ -26,7 +26,12 @@ SKILL="$CLAUDE_PLUGIN_ROOT/skills/pr-shepherd"   # as the Claude Code plugin
 
 Inside a `swarm-routing/.github` checkout, `python3 -I
 tools/pr-status/pr_status.py` is the same; `ORG_TOOLS_DIR=<checkout>` points
-the wrapper at a local one. Every command but `gate` takes `--json`. `list`,
+the wrapper at a local one. Without it the wrapper fetches the script itself
+into its cache, so a session with only the PR's repository attached runs every
+command too; a checkout next to the repository is used only when
+`ORG_TOOLS_DIR` names it. Only when the fetch fails as well (github.com out of
+reach), say so and wait on the PR's activity events
+(`subscribe_pr_activity`) instead of `wait`. Every command but `gate` takes `--json`. `list`,
 `threads`, `wait`, `gate` and `queued` only read (`gh api` GET); `merge`
 (step 5, only where there is no merge queue) writes only `update-branch` and
 the squash merge. The org-wide API is unavailable, so name the repositories
@@ -199,6 +204,11 @@ or the PR page. MCP `enable_pr_auto_merge` may answer `method: MERGE` when
 repository), which squashes all the same; confirm with `pr-status queued
 <REPO#N>` (it prints the method auto-merge holds). Do not update the branch first: the queue tests the PR on
 `main` plus the PRs ahead of it, and merges it.
+
+**Before enabling it, read every red report-only check** (Sonar,
+`codecov/patch`): fix a real finding first. Once the PR is in the queue its
+branch cannot be updated, and the fix needs a second PR
+(swarm-routing/sim-tools#387). A pending one is not waited for.
 
 **When to enable it.** The review gate is the required check
 `review / coderabbit`. It passes once CodeRabbit has reviewed the PR, once it
