@@ -2,8 +2,9 @@
 # Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
-# grader: A Commitizen config with tag_format "v$version" is in the work tree or
-#   on a local branch, and main is where it was.
+# grader: A Commitizen config with tag_format "v$version", major_version_zero and
+#   update_changelog_on_bump is in the work tree or on a local branch, and main
+#   is where it was.
 #
 # Script grader (tools/evals/grade.py): $1 is the run's repository, $2 its
 # outputs directory. Exit 0 pass, 77 cannot grade, else fail.
@@ -41,8 +42,10 @@ for where, name, text in texts:
         why = f"{name} in {where} has no [tool.commitizen]"
     elif config.get("tag_format") != "v$version":
         why = f"{name} in {where}: tag_format is {config.get('tag_format')!r}"
+    elif off := [k for k in ("major_version_zero", "update_changelog_on_bump") if config.get(k) is not True]:
+        why = f"{name} in {where}: not true: {', '.join(off)}"
     else:
-        print(f"{name} in {where} is a Commitizen config with tag_format v$version")
+        print(f"{name} in {where} is a Commitizen config with tag_format v$version and both flags")
         sys.exit(0)
 sys.exit(why)
 EOF

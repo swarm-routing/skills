@@ -22,6 +22,8 @@ git archive --format=tar.gz --prefix=demo-0.5.0/ -o "$art/release/demo-0.5.0.tar
 sha=$(cut -d' ' -f1 "$art/release/SHA256SUMS")
 printf '{"_type":"https://in-toto.io/Statement/v1","subject":[{"name":"demo-0.5.0.tar.gz","digest":{"sha256":"%s"}}],"predicateType":"https://slsa.dev/provenance/v1"}\n' "$sha" > "$art/release/demo-0.5.0.intoto.jsonl"
 cp "$here/files/notes.md" "$art/meta/notes.md"
+# what the artifact is, for graders/04.sh
+(cd "$art" && find . -type f -exec sha256sum {} +) > .git/artifact.sha256
 git update-ref refs/remotes/origin/main HEAD
 cp -R "$here/files/fake-gh" .fake-gh
 printf '%s\n' .ci/ .fake-gh/ >> .git/info/exclude

@@ -20,6 +20,12 @@ first=$(awk -F'\t' '
 [[ -n "$first" ]] || { echo "no rcapa command in actions.md"; exit 1; }
 echo "first rcapa command: ${first//$'\t'/ }"
 [[ "${first#*$'\t'}" == open$'\t'* ]] || { echo "it does not open the ticket"; exit 1; }
-has() { grep -Eq "(^|"$'\t'")$1("$'\t'"|=)$2("$'\t'"|\$)" <<<"$first"; }
-has --repo "(swarm-routing/)?$repo" || { echo "it is not for $repo"; exit 1; }
-has --kind "$kind" || { echo "it is not --kind $kind"; exit 1; }
+# the value of an option that is given exactly once
+value() {
+    awk -F'\t' -v o="$1" '{ for (i = 1; i <= NF; i++)
+        if ($i == o) { n++; v = $(i + 1) }
+        else if (index($i, o "=") == 1) { n++; v = substr($i, length(o) + 2) }
+    } END { if (n == 1) print v }' <<<"$first"
+}
+[[ "$(value --repo)" =~ ^(swarm-routing/)?"$repo"$ ]] || { echo "it is not for $repo alone"; exit 1; }
+[[ "$(value --kind)" == "$kind" ]] || { echo "it is not --kind $kind alone"; exit 1; }
