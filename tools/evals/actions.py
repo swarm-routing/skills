@@ -22,9 +22,13 @@ A tab or newline inside a word is printed as a space. Exit 0, also with no
 command; 2 when FILE cannot be read. Stdlib only.
 """
 
+import contextlib
+import io
+import os
 import re
 import shlex
 import sys
+import tempfile
 
 SEPARATORS = ";&|()"
 WRAPPERS = {"$", "python", "python3", "bash", "sh", "env", "sudo", "time", "command", "exec"}
@@ -117,7 +121,24 @@ def self_test():
         if got != want:
             bad += 1
             print(f"FAIL {name}: {got}, not {want}")
-    print(f"actions self-test: {len(cases)} case(s), {bad} failed")
+    # as a grader runs it: (exit code, stdout)
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "actions.md")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(fence("gh 'a\tb\nc' d\ngh e"))
+        runs = [
+            ("a file", [path], (0, "gh\ta b c\td\ngh\te\n")),
+            ("no such file", [path + ".none"], (2, "")),
+            ("no argument", [], (2, "")),
+        ]
+        for name, argv, want in runs:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = main(argv)
+            if (code, out.getvalue()) != want:
+                bad += 1
+                print(f"FAIL {name}: {(code, out.getvalue())}, not {want}")
+    print(f"actions self-test: {len(cases) + len(runs)} case(s), {bad} failed")
     return 1 if bad else 0
 
 
