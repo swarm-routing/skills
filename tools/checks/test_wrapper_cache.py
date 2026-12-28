@@ -8,21 +8,21 @@ another session moves the same ref. Needs git, tar and bash; no network.
 
 Cases:
   - four wrappers start at once on an empty cache (with flock, and again with
-    no flock on PATH, the mkdir lock): all succeed, each ref in its own dir;
+    no flock on PATH, where nothing is locked): all succeed, each ref in its own dir;
   - a tool started on `main` keeps reading the commit it started from while a
     second wrapper fetches a newer `main` and runs it, and a third runs `other`;
   - the snapshot is not a git checkout and lives in a per-ref directory;
   - refs that differ only in a character a directory name cannot hold
     (rel/v1, rel_v1) get two directories;
-  - without flock, a lock left by a killed run (its pid gone) is taken over;
-  - without flock, a lock with no pid file (a run killed between mkdir and
-    writing its pid) is taken over once untouched for over a minute, and a
-    fresh one is waited on (#192);
+  - without flock, two runs that publish the same commit both use the one
+    snapshot; a killed run or one that cannot write blocks nobody, and its files
+    go after 7 days; the lock.d of an older version is ignored (#125);
   - token-audit installed alone (skills.sh layout) falls back to its last
     snapshot when the fetch fails; an org-tools wrapper fails instead.
 """
 
 import os
+import resource
 import shutil
 import signal
 import subprocess
@@ -117,10 +117,10 @@ def run_all(cmds, env):
 
 
 def no_flock_path(base, name="bin-noflock"):
-    """A PATH with every command the wrappers use, and no flock."""
-    d = os.path.join(base, name)
-    os.makedirs(d)
-    for cmd in (
+    """A PATH with every command the wrappers use, and no flock: one directory of
+    links per PATH directory, in PATH's order, so a wrapper script in front of a
+    command (a session's guard around rm) still finds the real one after itself."""
+    cmds = (
         "git",
         "tar",
         "mktemp",
@@ -129,24 +129,72 @@ def no_flock_path(base, name="bin-noflock"):
         "touch",
         "cat",
         "tr",
-        "seq",
         "grep",
         "od",
         "sh",
-        "kill",
         "sleep",
         "rm",
-        "rmdir",
         "mv",
         "dirname",
         "python3",
         "bash",
         "env",
-    ):
-        src = shutil.which(cmd)
-        assert src, cmd
-        os.symlink(src, os.path.join(d, cmd))
-    return d
+    )
+    dirs = []
+    for i, src in enumerate(os.environ["PATH"].split(os.pathsep)):
+        found = [c for c in cmds if src and shutil.which(c, path=src)]
+        if found:
+            dirs.append(os.path.join(base, name, str(i)))
+            os.makedirs(dirs[-1])
+            for cmd in found:
+                os.symlink(os.path.join(src, cmd), os.path.join(dirs[-1], cmd))
+    path = os.pathsep.join(dirs)
+    for cmd in cmds:
+        assert shutil.which(cmd, path=path), cmd
+    return path
+
+
+def pause_path(base, name, path, cmd, pattern):
+    """PATH with a `cmd` in front that, the first time an argument matches the
+    shell pattern, creates <dir>/at and waits for <dir>/go, then runs the real
+    one: it stops a wrapper at a chosen step. Returns (PATH, dir)."""
+    d = os.path.join(base, name)
+    os.makedirs(d, exist_ok=True)
+    shim = os.path.join(d, cmd)
+    with open(shim, "w") as f:
+        f.write(f"""#!/usr/bin/env bash
+d={d}
+for a in "$@"; do
+    case "$a" in
+        {pattern}) if [ ! -e "$d/at" ]; then
+            : >"$d/at"
+            while [ ! -e "$d/go" ]; do sleep 0.05; done
+        fi ;;
+    esac
+done
+PATH={path} exec {cmd} "$@"
+""")
+    os.chmod(shim, 0o755)
+    return d + os.pathsep + path, d
+
+
+def wait_for(cond, seconds=30):
+    end = time.time() + seconds
+    while not cond() and time.time() < end:
+        time.sleep(0.05)
+    return cond()
+
+
+def start(env, **kw):
+    return subprocess.Popen(
+        [W["fidelity"]],
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+        **kw,
+    )
 
 
 def main():
@@ -167,7 +215,7 @@ def main():
         )
         remote(base, "skills", ["tools/token-audit/token_audit.py"])
 
-        for label, path in (("flock", None), ("mkdir lock (no flock)", no_flock_path(base))):
+        for label, path in (("flock", None), ("no flock", no_flock_path(base))):
             cache = os.path.join(base, "cache-" + label.split()[0])
             env = env_for(base, cache, path)
             res = run_all(
@@ -242,74 +290,101 @@ def main():
             f"rel/v1 and rel_v1 run their own commits from two dirs: {outs} {dirs}",
         )
 
-        # Without flock, a lock whose process is gone is taken over.
-        cache = os.path.join(base, "cache-stale")
-        dead = subprocess.Popen(["true"])
-        dead.wait()
-        lock = os.path.join(cache, "swarm-routing/checkouts/github/main/lock.d")
-        os.makedirs(lock)
-        with open(os.path.join(lock, "pid"), "w") as f:
-            f.write(f"{dead.pid}\n")
-        t0 = time.time()
-        r = subprocess.run(
-            [W["fidelity"]],
-            env=env_for(base, cache, no_flock_path(base, "bin-stale")),
-            capture_output=True,
-            text=True,
-            timeout=120,
+        # Without flock, runs share nothing until a snapshot is finished (#125).
+        plain = no_flock_path(base, "bin-private")
+
+        def cache_dir(name):
+            """(cache, its dir of the ref main)"""
+            cache = os.path.join(base, "cache-" + name)
+            return cache, os.path.join(cache, "swarm-routing/checkouts/github/main")
+
+        def temps(ref_dir):
+            return [n for n in os.listdir(ref_dir) if n.startswith(".tmp.")]
+
+        def run(cache, **kw):
+            p = start(env_for(base, cache, plain), **kw)
+            try:
+                out, err = p.communicate(timeout=20)
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
+                out, err = p.communicate()
+            return p.returncode, out, err.strip()
+
+        # One run is stopped right before it publishes; another publishes the same
+        # commit meanwhile. The first then uses that snapshot.
+        cache, ref_dir = cache_dir("publish")
+        path, d = pause_path(base, "publish", plain, "mv", "*/.tmp.*/[0-9a-f]*[0-9a-f]")
+        slow = start(env_for(base, cache, path))
+        at = wait_for(lambda: os.path.exists(os.path.join(d, "at")))
+        rc, out, err = run(cache)
+        snap = os.path.dirname(os.path.dirname(out.split()[1])) if out else ref_dir
+        inode, before = os.stat(snap).st_ino, sorted(os.listdir(snap))
+        open(os.path.join(d, "go"), "w").close()
+        out_s, err_s = slow.communicate(timeout=60)
+        check(
+            at and rc == slow.returncode == 0 and out.startswith("B ") and out_s == out,
+            f"without flock, two runs that publish one commit both use it: {err!r} {err_s!r}",
         )
         check(
-            r.returncode == 0
-            and r.stdout.startswith("B ")
-            and "removing the lock left by process" in r.stderr
-            and not os.path.exists(lock)
-            and time.time() - t0 < 60,
-            f"without flock, a lock left by a killed run is taken over: {r.stderr.strip()!r}",
+            (os.stat(snap).st_ino, sorted(os.listdir(snap))) == (inode, before)
+            and not temps(ref_dir),
+            f"without flock, the published snapshot is left as it was: {before} {temps(ref_dir)}",
         )
 
-        # Without flock, a lock with no pid file: taken over once untouched for
-        # over a minute (a run killed between mkdir and its pid), waited on while
-        # fresh (an owner about to write its pid).
-        cache = os.path.join(base, "cache-nopid")
-        lock = os.path.join(cache, "swarm-routing/checkouts/github/main/lock.d")
-        os.makedirs(lock)
-        old = time.time() - 600
-        os.utime(lock, (old, old))
-        nopid_path = no_flock_path(base, "bin-nopid")
-        t0 = time.time()
-        r = subprocess.run(
-            [W["fidelity"]],
-            env=env_for(base, cache, nopid_path),
-            capture_output=True,
-            text=True,
-            timeout=120,
+        # A run killed in its fetch blocks nobody; what it left goes after 7 days.
+        cache, ref_dir = cache_dir("killed")
+        path, d = pause_path(base, "killed", plain, "git", "fetch")
+        p = start(env_for(base, cache, path))
+        at = wait_for(lambda: os.path.exists(os.path.join(d, "at")))
+        os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
+        left = temps(ref_dir)
+        rc, out, err = run(cache)
+        kept = temps(ref_dir)
+        old = time.time() - 9 * 86400
+        unused = os.path.join(ref_dir, "0" * 40)  # a snapshot of another commit
+        os.makedirs(unused)
+        for n in [*left, unused]:
+            os.utime(os.path.join(ref_dir, n), (old, old))
+        rc2, _, _ = run(cache)
+        check(
+            at and len(left) == 1 and rc == rc2 == 0 and out.startswith("B "),
+            f"without flock, a killed run blocks nobody: {err!r}",
         )
         check(
-            r.returncode == 0
-            and r.stdout.startswith("B ")
-            and "removing a lock with no pid" in r.stderr
-            and not os.path.exists(lock)
-            and time.time() - t0 < 60,
-            f"without flock, an old lock with no pid is taken over: {r.stderr.strip()!r}",
+            kept == left and not temps(ref_dir) and os.path.isdir(unused),
+            f"without flock, a killed run's files go once 7 days old, a snapshot stays: {left} {temps(ref_dir)}",
         )
-        os.makedirs(lock)
-        waiter = subprocess.Popen(
-            [W["fidelity"]],
-            env=env_for(base, cache, nopid_path),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            start_new_session=True,
-        )
-        time.sleep(4)
-        waiting = waiter.poll() is None and os.path.isdir(lock)
-        os.killpg(waiter.pid, signal.SIGKILL)
-        _, err = waiter.communicate(timeout=30)
+
+        # The lock.d of an older version of the block, dead, live or with no pid, is
+        # neither waited on nor touched.
+        dead = subprocess.Popen(["true"])
+        dead.wait()
+        for label, pid in (("dead", dead.pid), ("live", os.getpid()), ("no", None)):
+            cache, ref_dir = cache_dir("lock-" + label)
+            lock = os.path.join(ref_dir, "lock.d")
+            os.makedirs(lock)
+            if pid:
+                with open(os.path.join(lock, "pid"), "w") as f:
+                    f.write(f"{pid}\n")
+            rc, out, err = run(cache)
+            check(
+                rc == 0 and out.startswith("B ") and os.listdir(lock) == ["pid"] * bool(pid),
+                f"without flock, an older version's lock with {label} pid is ignored: {err!r}",
+            )
+
+        # A run that cannot write stops, and the next one runs.
+        def no_writes():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            hard = resource.getrlimit(resource.RLIMIT_FSIZE)[1]
+            resource.setrlimit(resource.RLIMIT_FSIZE, (0, hard))
+
+        cache, _ = cache_dir("full")
+        first, then = run(cache, preexec_fn=no_writes), run(cache)
         check(
-            waiting and "removing" not in err,
-            f"without flock, a fresh lock with no pid is waited on: {err.strip()!r}",
+            first[0] > 0 and then[0] == 0,
+            f"without flock, a run whose writes fail blocks nobody: {first[0]} {then[0]}",
         )
-        os.rmdir(lock)
 
         # token-audit installed alone: offline falls back to the last snapshot.
         alone = os.path.join(base, "installed/token-audit/scripts")
@@ -328,6 +403,24 @@ def main():
             r2.returncode == 0 and r2.stdout.startswith("A ") and "could not refresh" in r2.stderr,
             f"token-audit offline uses its last snapshot and says so: {r2.stderr.strip()!r}",
         )
+        r2 = subprocess.run([ta], env={**env, "PATH": plain}, capture_output=True, text=True)
+        check(
+            r2.returncode == 0 and r2.stdout.startswith("A ") and "could not refresh" in r2.stderr,
+            f"token-audit offline without flock does the same: {r2.stderr.strip()!r}",
+        )
+        # Offline with the last snapshot gone: an error, and nothing in its place.
+        snap = os.path.dirname(os.path.dirname(r1.stdout.split()[1]))
+        for label, path in (("flock", env["PATH"]), ("no flock", plain)):
+            shutil.rmtree(snap, ignore_errors=True)
+            e = {**env, "PATH": path}
+            r4 = subprocess.run([ta], env=e, capture_output=True, text=True)
+            gone = not os.path.lexists(snap)
+            if not gone and not os.path.isdir(snap):
+                os.remove(snap)
+            check(
+                r4.returncode != 0 and gone,
+                f"{label}: offline with the last snapshot gone fails and creates no file: {gone}",
+            )
         env["XDG_CACHE_HOME"] = os.path.join(base, "cache-race")
         r3 = subprocess.run([W["fidelity"]], env=env, capture_output=True, text=True)
         check(r3.returncode != 0, "an org-tools wrapper fails when the fetch fails")
