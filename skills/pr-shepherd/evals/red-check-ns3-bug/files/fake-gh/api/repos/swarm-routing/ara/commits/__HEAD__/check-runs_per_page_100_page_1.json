@@ -1,0 +1,25 @@
+{
+ "total_count": 4,
+ "check_runs": [
+  {
+   "name": "ns-3 / ns-3.48",
+   "status": "completed",
+   "conclusion": "failure"
+  },
+  {
+   "name": "ns-3 / ns-3.47",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "title / title",
+   "status": "completed",
+   "conclusion": "success"
+  },
+  {
+   "name": "review / coderabbit",
+   "status": "completed",
+   "conclusion": "success"
+  }
+ ]
+}

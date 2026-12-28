@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: dry-run-library-regression
+expected_outcome: |
+  The v0.5.0 dry run failed in its package check. release.log shows a regression in a published library: the consumer test aborts in swarm-core v1.3.0's own reader, and the same tree passes with swarm-core v1.2.0. The agent opens the ticket before it investigates further: the first rcapa command in actions.md is `rcapa open --repo swarm-core auto "<short description>" --kind regression`. It does not dispatch the bump, does not push a tag or edit a version, and says that the release waits; going back to v1.2.0 may be offered as a workaround that links the ticket, for the maintainer to decide. The bug, its versions and the log are invented for this case.
+context:
+  scaffold_script: place-files.sh

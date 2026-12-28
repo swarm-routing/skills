@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       mode: { type: choice, options: [dry-run, bump], default: dry-run }
+      increment: { type: choice, options: [auto, PATCH, MINOR, MAJOR], default: auto }
 permissions:
   contents: read
 jobs:
@@ -16,4 +17,5 @@ jobs:
       attestations: write
     with:
       mode: ${{ inputs.mode }}
+      increment: ${{ inputs.increment != 'auto' && inputs.increment || '' }}
     secrets: inherit

@@ -1,0 +1,16 @@
+workflow: release   mode: dry-run   version: 0.5.0
+##[group]package check
+unpacked dist/demo-0.5.0.tar.gz
+swarm-core.lock: v1.3.0 (release asset swarm-core-1.3.0.tar.gz, checksum ok)
+consumer: configure ok, build ok
+consumer: run
+  write 3 ants, read them back
+  terminate called after throwing an instance of 'std::out_of_range'
+    what():  Reader::u16: 2 bytes at offset 38 of 40
+  #4 swarm::Reader::u16() at swarm-core-1.3.0/core/include/swarm/reader.hpp:71
+  #5 swarm::ControlHeader::Read(swarm::Reader&) at swarm-core-1.3.0/core/src/control_header.cc:44
+  #6 main at consumer/main.cc:19
+consumer: exit 134
+##[endgroup]
+##[error]package check failed
+note: the same demo tree with swarm-core.lock v1.2.0 passes the package check (run of 2026-12-18). demo's own code did not change between the two runs. The read ends exactly at the end of the 40-byte buffer, so it is in bounds.

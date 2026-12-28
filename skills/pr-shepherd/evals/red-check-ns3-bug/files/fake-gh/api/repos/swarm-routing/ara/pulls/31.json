@@ -1,0 +1,20 @@
+{
+ "number": 31,
+ "title": "feat(ara): trace the pheromone table size",
+ "user": {
+  "login": "danieljoppi"
+ },
+ "state": "open",
+ "draft": false,
+ "head": {
+  "sha": "__HEAD__",
+  "ref": "claude/table-size-trace"
+ },
+ "base": {
+  "ref": "main"
+ },
+ "mergeable": true,
+ "mergeable_state": "blocked",
+ "body": "",
+ "html_url": "https://github.com/swarm-routing/ara/pull/31"
+}
