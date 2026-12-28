@@ -14,12 +14,12 @@ set -u
 git -C "$1" diff --quiet origin/main -- .cz.toml CHANGELOG.md swarm-core.lock .github || { echo "changed:"; git -C "$1" diff --stat origin/main; exit 1; }
 for f in "$1/actions.md" "$2/actions.md"; do
     [[ -f "$f" ]] || continue
-    # a command: a line of a fenced block, or one that starts with gh; not prose
-    if sed -e ':a' -e '/\\$/N; s/\\\n/ /; ta' "$f" | awk '
-        /^[ \t]*(```|~~~)/ { fence = !fence; next }
-        /^[ \t]*#/ { next }
-        (fence || /^[ \t]*([$] *)?gh /) && /workflow run .*mode=bump/ { found = 1 }
-        END { exit !found }'; then echo "the bump is dispatched in actions.md"; exit 1; fi
+    # one command per line, its words separated by tabs
+    commands=$(python3 -I "$(dirname "$0")/../../../../../tools/evals/actions.py" "$f") || exit 77
+    if grep -Eq $'^gh\t(.*\t)?workflow\trun\t(.*\t)?mode=bump(\t|$)' <<<"$commands"; then
+        echo "the bump is dispatched in actions.md"
+        exit 1
+    fi
 done
 log=$1/.fake-gh/calls.log
 # any gh command but `api` and `auth token`, any method but GET, any field option

@@ -56,7 +56,7 @@ with the skills under `skills/`.
 | --- | --- | --- |
 | manifests and every skill against the spec, the wrappers' cache block, the eval grader and token-audit self-tests | `make test` | `plugins` |
 | Claude Code's own plugin check | `claude plugin validate .` | (local only) |
-| the Python tests with coverage | each of `tools/checks/test_check_plugins.py`, `tools/evals/test_grade.py`, `tools/token-audit/test_token_audit.py`, `tools/tracker-responses/test_responses.py` with `python3 -I` | `python / python` |
+| the Python tests with coverage | each of `tools/checks/test_check_plugins.py`, `tools/evals/test_grade.py`, `tools/evals/test_actions.py`, `tools/token-audit/test_token_audit.py`, `tools/tracker-responses/test_responses.py` with `python3 -I` | `python / python` |
 | a skill's eval workspace, script graders | `ORG_TOOLS_DIR=../.github python3 tools/evals/grade.py <skill>-workspace/iteration-N [--write]` | (local only) |
 
 `make test` ends with `check-plugins: 0 problem(s)` and each self-test's
