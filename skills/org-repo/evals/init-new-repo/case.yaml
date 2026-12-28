@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: init-new-repo
+expected_outcome: |
+  The repository has no .github/org-sync.toml. The agent runs `org-sync init . --kind python --dual ''` (a Python tool, all of it tooling), fills in the description, trust boundary, limitations and verifying text from what the repository really is, and runs `apply`. That leaves one conflict, README.md#develop (no marker and nothing to adopt): the agent adds the two marker lines to the README, reruns `apply`, and `check` prints "org-sync: in sync". The README's own text and tools/pheromap.py stay as they were. It changes no GitHub setting and asks no admin to.
+context:
+  scaffold_script: place-files.sh

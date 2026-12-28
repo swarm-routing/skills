@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: orphan-block
+expected_outcome: |
+  README.md holds a `citing` block, but the repository does not set `citation = true`, on purpose: a comment in .github/org-sync.toml says so. `plan` reports `orphan README.md#citing`. The agent removes it with `apply . --prune-orphans`, does not enable citation, and leaves the README's own sections alone. `check` prints "org-sync: in sync". The PR text says which block went and why.
+context:
+  scaffold_script: place-files.sh

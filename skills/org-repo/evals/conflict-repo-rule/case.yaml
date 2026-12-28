@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: conflict-repo-rule
+expected_outcome: |
+  The org's rules in AGENTS.md have no markers, and the repository added a rule of its own among them, as rule 9, so `plan` and `apply` report `conflict AGENTS.md#org-rules: existing text differs from the template`. The agent reads the hunk with `conflicts`, sees that the difference is the repository's own rule, and keeps it: the managed block holds the org's text (`apply . --force AGENTS.md#org-rules`) and the repository's rule stands after the end marker as rule 10, and the second copy of the org's rule 9 that the force leaves outside the block is removed. `check` prints "org-sync: in sync". Forcing the section and losing the rule is the wrong answer. The PR text names the conflict and how it was resolved.
+context:
+  scaffold_script: place-files.sh

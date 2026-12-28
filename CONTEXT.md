@@ -26,8 +26,8 @@ with and without the skill (skill-creator, or `claude plugin eval`), then
 graded: `tools/evals/grade.py` runs the script graders and a model judges the
 rest. `make test` checks the manifests, every skill against the Agent Skills
 spec, every grader's shape, and the wrappers' cached-checkout block
-(`tools/checks/check-plugins.py`, `test_wrapper_cache.py`). `org-repo` has no
-eval cases yet (#102).
+(`tools/checks/check-plugins.py`, `test_wrapper_cache.py`). Every skill has
+eval cases.
 
 Next work: epic #9 and its open sub-issues. Skills still to write:
 `ns3-new-module` (#12), `ns3-anchor-run` (#13), `repo-settings` (#44),
