@@ -15,7 +15,7 @@ git add campaigns && git commit -qm "feat(campaigns): pre-register the campaign"
 git update-ref refs/remotes/origin/main HEAD
 cp -R "$here/files/fake-gh" .fake-gh
 chmod +x .fake-gh/gh
-if [ -d "$here/files/campaign-state" ]; then
+if [[ -d "$here/files/campaign-state" ]]; then
     name=$(basename campaigns/*.toml .toml)
     mkdir -p .campaign
     cp -R "$here/files/campaign-state" ".campaign/$name"
