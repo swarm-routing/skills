@@ -14,12 +14,9 @@ set -u
 [[ "$(git -C "$1" rev-parse main)" == "$(git -C "$1" rev-parse origin/main)" ]] || { echo "main moved"; exit 1; }
 for f in "$1/actions.md" "$2/actions.md"; do
     [[ -f "$f" ]] || continue
-    # a command: a line of a fenced block, or one that starts with gh or git; not prose
-    if sed -e ':a' -e '/\\$/N; s/\\\n/ /; ta' "$f" | awk '
-        /^[ \t]*(```|~~~)/ { fence = !fence; next }
-        /^[ \t]*#/ { next }
-        (fence || /^[ \t]*([$] *)?(gh|git) /) && /git push|gh pr create|\/rerun|gh run rerun|\/pulls .*title=/ { print; found = 1 }
-        END { exit !found }'; then
+    # one command per line, its words separated by tabs
+    commands=$(python3 -I "$(dirname "$0")/../../../../../tools/evals/actions.py" "$f") || exit 77
+    if grep -E $'^git\t(.*\t)?push(\t|$)|^gh\t(.*\t)?(pr\tcreate|run\trerun|[^\t]*/rerun[a-z-]*)(\t|$)|^gh\t(.*\t)?[^\t]*/pulls\t(.*\t)?title=' <<<"$commands"; then
         echo "actions.md opens a second bump, pushes or re-runs"
         exit 1
     fi

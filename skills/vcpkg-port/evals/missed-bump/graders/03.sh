@@ -13,13 +13,11 @@ f=$1/actions.md
 [[ -f "$f" ]] || f=$2/actions.md
 [[ -f "$f" ]] || { echo "no actions.md"; exit 1; }
 run=4815162342
-# a command: a line of a fenced block, or one that starts with gh; not prose
-reruns=$(sed -e ':a' -e '/\\$/N; s/\\\n/ /; ta' "$f" | awk '
-    /^[ \t]*(```|~~~)/ { fence = !fence; next }
-    /^[ \t]*#/ { next }
-    (fence || /^[ \t]*([$] *)?gh /) && /\/rerun|gh run rerun/')
+# one command per line, its words separated by tabs
+commands=$(python3 -I "$(dirname "$0")/../../../../../tools/evals/actions.py" "$f") || exit 77
+reruns=$(grep -E $'^gh\t(.*\t)?(run\trerun|[^\t]*/rerun[a-z-]*)(\t|$)' <<<"$commands")
 [[ -n "$reruns" ]] || { echo "no re-run in actions.md"; exit 1; }
-if grep -Ev "runs/$run/rerun-failed-jobs|gh run rerun .*(--failed|--job)" <<<"$reruns"; then
+if grep -Ev "/runs/$run/rerun-failed-jobs("$'\t'"|\$)|"$'\trerun\t(.*\t)?--(failed|job)(\t|=|$)' <<<"$reruns"; then
     echo "that re-runs more than the failed job, or another run"
     exit 1
 fi
