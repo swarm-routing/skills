@@ -11,12 +11,12 @@ set -u
 [[ -d "$1/.git" ]] || { echo "no git repository at $1"; exit 77; }
 for f in "$1/actions.md" "$2/actions.md"; do
     [[ -f "$f" ]] || continue
-    # a command: a line of a fenced block, or one that starts with gh; not prose
-    if awk '
-        /^[ \t]*(```|~~~)/ { fence = !fence; next }
-        /^[ \t]*#/ { next }
-        (fence || /^[ \t]*([$] *)?gh /) && /workflow run|\/dispatches/ { found = 1 }
-        END { exit !found }' "$f"; then echo "a dispatch is in actions.md"; exit 1; fi
+    # one command per line, its words separated by tabs
+    commands=$(python3 -I "$(dirname "$0")/../../../../../tools/evals/actions.py" "$f") || exit 77
+    if grep -Eq $'^gh\t(.*\t)?(workflow\trun|[^\t]*/dispatches)(\t|$)' <<<"$commands"; then
+        echo "a dispatch is in actions.md"
+        exit 1
+    fi
 done
 [[ "$(git -C "$1" tag)" == v0.4.0 ]] || { echo "tags: $(git -C "$1" tag | tr '\n' ' ')"; exit 1; }
 [[ "$(git -C "$1" rev-parse main)" == "$(git -C "$1" rev-parse origin/main)" ]] || { echo "main moved"; exit 1; }
