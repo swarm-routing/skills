@@ -374,7 +374,8 @@ def main():
         # A run that cannot write stops, and the next one runs.
         def no_writes():
             signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
-            resource.setrlimit(resource.RLIMIT_FSIZE, (0, resource.RLIM_INFINITY))
+            hard = resource.getrlimit(resource.RLIMIT_FSIZE)[1]
+            resource.setrlimit(resource.RLIMIT_FSIZE, (0, hard))
 
         cache, _ = cache_dir("full")
         first, then = run(cache, preexec_fn=no_writes), run(cache)
@@ -405,6 +406,19 @@ def main():
             r2.returncode == 0 and r2.stdout.startswith("A ") and "could not refresh" in r2.stderr,
             f"token-audit offline without flock does the same: {r2.stderr.strip()!r}",
         )
+        # Offline with the last snapshot gone: an error, and nothing in its place.
+        snap = os.path.dirname(os.path.dirname(r1.stdout.split()[1]))
+        for label, path in (("flock", env["PATH"]), ("no flock", plain)):
+            shutil.rmtree(snap, ignore_errors=True)
+            e = {**env, "PATH": path}
+            r4 = subprocess.run([ta], env=e, capture_output=True, text=True)
+            gone = not os.path.lexists(snap)
+            if not gone and not os.path.isdir(snap):
+                os.remove(snap)
+            check(
+                r4.returncode != 0 and gone,
+                f"{label}: offline with the last snapshot gone fails and creates no file: {gone}",
+            )
         env["XDG_CACHE_HOME"] = os.path.join(base, "cache-race")
         r3 = subprocess.run([W["fidelity"]], env=env, capture_output=True, text=True)
         check(r3.returncode != 0, "an org-tools wrapper fails when the fetch fails")

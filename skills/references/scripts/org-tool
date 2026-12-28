@@ -56,7 +56,7 @@ cached_checkout_locked() {
     [ -d "$git" ] || git init -q --bare "$git" || return 1
     if git -C "$git" fetch -q --depth 1 "$url" "$ref" 2>"$cache/fetch.err"; then
         sha=$(git -C "$git" rev-parse 'FETCH_HEAD^{commit}') || return 1
-    elif [ -n "$offline" ] && [ -s "$cache/current" ]; then
+    elif [ -n "$offline" ] && [ -s "$cache/current" ] && [ -d "$cache/$(cat "$cache/current")" ]; then
         sha=$(cat "$cache/current")
         echo "could not refresh $repo@$ref from $url; using the cached $sha" >&2
     else
@@ -72,7 +72,7 @@ cached_checkout_locked() {
         mv "$tmp" "$cache/$sha" || return 1
     fi
     printf '%s\n' "$sha" >"$cache/current"
-    touch "$cache/$sha"
+    touch -c "$cache/$sha"
     find "$cache" -mindepth 1 -maxdepth 1 -type d -mtime +7 ! -name "$sha" ! -name repo.git \
         ! -name lock.d -exec rm -rf {} + 2>/dev/null || true
     printf '%s\n' "$cache/$sha"
@@ -101,7 +101,7 @@ cached_checkout_private() {
             rm -rf "$tmp"
             return 1
         fi
-    elif [ -n "$offline" ] && [ -s "$cache/current" ]; then
+    elif [ -n "$offline" ] && [ -s "$cache/current" ] && [ -d "$cache/$(cat "$cache/current")" ]; then
         sha=$(cat "$cache/current")
         echo "could not refresh $repo@$ref from $url; using the cached $sha" >&2
     else
@@ -109,7 +109,7 @@ cached_checkout_private() {
         rm -rf "$tmp"
         return 1
     fi
-    touch "$cache/$sha"
+    touch -c "$cache/$sha"
     printf '%s\n' "$sha" >"$tmp/current" && mv -f "$tmp/current" "$cache/current"
     rm -rf "$tmp"
     find "$cache" -mindepth 1 -maxdepth 1 -type d -mtime +7 ! -name "$sha" ! -name repo.git \
