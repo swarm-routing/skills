@@ -342,7 +342,9 @@ def main():
         rc, out, err = run(cache)
         kept = temps(ref_dir)
         old = time.time() - 9 * 86400
-        for n in left:
+        unused = os.path.join(ref_dir, "0" * 40)  # a snapshot of another commit
+        os.makedirs(unused)
+        for n in [*left, unused]:
             os.utime(os.path.join(ref_dir, n), (old, old))
         rc2, _, _ = run(cache)
         check(
@@ -350,8 +352,8 @@ def main():
             f"without flock, a killed run blocks nobody: {err!r}",
         )
         check(
-            kept == left and not temps(ref_dir),
-            f"without flock, a killed run's files go once 7 days old: {left} {temps(ref_dir)}",
+            kept == left and not temps(ref_dir) and os.path.isdir(unused),
+            f"without flock, a killed run's files go once 7 days old, a snapshot stays: {left} {temps(ref_dir)}",
         )
 
         # The lock.d of an older version of the block, dead, live or with no pid, is

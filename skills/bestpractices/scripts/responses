@@ -16,9 +16,9 @@ set -euo pipefail
 # updated under a lock (flock). Where flock is missing a run shares nothing while it
 # fetches: it works in a temporary dir of its own, and only the finished snapshot is
 # renamed into place. A snapshot is never changed afterwards, so an update by another
-# session never changes the files under a running tool. Snapshots unused for 7 days, and
-# what a killed run left, are removed. With offline-ok, a failed fetch falls back to the
-# snapshot this ref last used. SWARM_ROUTING_GIT replaces https://github.com/swarm-routing.
+# session never changes the files under a running tool. After 7 days, what a killed run
+# left is removed, and with flock an unused snapshot too. With offline-ok, a failed fetch
+# falls back to the snapshot this ref last used. SWARM_ROUTING_GIT replaces https://github.com/swarm-routing.
 # Call it as dir=$(cached_checkout ...): the lock ends with that subshell.
 cached_checkout() {
     local repo=$1 ref=$2 offline=${3:-} key cache
@@ -105,8 +105,9 @@ cached_checkout_private() {
     touch -c "$cache/$sha"
     printf '%s\n' "$sha" >"$tmp/current" && mv -f "$tmp/current" "$cache/current"
     rm -rf "$tmp"
-    find "$cache" -mindepth 1 -maxdepth 1 -type d -mtime +7 ! -name "$sha" ! -name repo.git \
-        ! -name lock.d -exec rm -rf {} + 2>/dev/null || true
+    # only what a killed run left: a snapshot could be one that another run just took
+    find "$cache" -mindepth 1 -maxdepth 1 -type d -name '.tmp.*' -mtime +7 \
+        -exec rm -rf {} + 2>/dev/null || true
     printf '%s\n' "$cache/$sha"
 }
 # <<< cached-checkout
