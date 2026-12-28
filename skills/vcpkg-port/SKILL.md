@@ -81,8 +81,9 @@ The library's release is published and stays so; only its port is missing.
    ```
 
    Re-run it only when the user asked for the repair, and only the failed
-   jobs: a re-run of all of them publishes again. When another job than
-   `vcpkg` failed too, this command re-runs it as well: name it and ask first.
+   jobs: a re-run of all of them publishes again. The command covers every
+   failed job of the run: when another than `vcpkg` failed too, name it and
+   get the maintainer's yes first.
 3. **By hand, when the job cannot do it** and the user asked for the bump.
    From a registry branch off `origin/main` (`claude/<port>-X.Y.Z`):
 
