@@ -157,12 +157,14 @@ what failed, and nothing was written:
 Never edit a `results.txt`, a `##PROV##` line, `state.json`'s image or the plan
 to make `collect` pass, and never write the run directory by hand.
 
-Then, in the benchmarks checkout, on a branch from its `main`:
+Then check it in the benchmarks checkout, on a branch from its `main`. The
+parentheses keep your shell in the sim-tools checkout, where step 5 runs:
 
 ```bash
-make ns3-lock                                                  # the image lock the check reads
-python3 -I tools/validate_run.py check runs/<date>-<name>      # must print OK
-python3 -I tools/validate_run.py immutable --base origin/main
+( cd <benchmarks checkout> &&
+  make ns3-lock &&                                             # the image lock the check reads
+  python3 -I tools/validate_run.py check runs/<date>-<name> && # must print OK
+  python3 -I tools/validate_run.py immutable --base origin/main )
 ```
 
 One run per pull request, its files unchanged after `collect`. A merged run is
