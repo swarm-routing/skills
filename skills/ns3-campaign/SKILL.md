@@ -31,9 +31,31 @@ Where `gh api` is not allowed or not installed but a token is, set
 `NS3_CAMPAIGN_DISPATCHER=rest`; that is the driver's own second transport, not
 a way round a refused command.
 
-`build` and `dispatch` spend runner time: run them only when the user asked
-for this campaign to run. A question about a campaign needs `validate`,
-`plan` and `status` only.
+## Before anything is sent
+
+`build` and `dispatch` spend the org's runner time. These hold for every
+campaign:
+
+- **A yes and a budget first.** `build` and `dispatch` need the maintainer's
+  (or the coordinating session's) yes for this campaign and a budget in
+  runner-minutes. Without both, stop after `plan`, report its cost estimate
+  and ask. A question about a campaign needs `validate`, `plan` and `status`
+  only. A yes for one campaign does not cover another, nor a second round.
+- **The guards are not yours to lift.** Never raise a budget, and never pass
+  `--yes-over-budget` or `--yes-over-limit` unless the maintainer (or the
+  coordinator) named that flag for this campaign.
+- **Never `dispatch --wait`.** It sleeps at the cap until the session's command
+  limit kills it. Plain `dispatch` exits at the cap; run it again later.
+- **Never kill a running `dispatch`.** It logs a cell only after GitHub shows
+  the new run, so a kill in between leaves a run that no log names, and the
+  next `dispatch` sends that cell twice. Start it in the background with a
+  long time limit. If one was killed, see "Taking over a campaign".
+- **One cell first** after a change to `campaign-image.yml`,
+  `campaign-cell.yml` or the driver since the last campaign that ran: step 3.
+- **Stop when a control does not match.** Where the campaign names a control
+  (a cell or an arm that has to repeat a recorded result), compare it by
+  script as soon as it is in. If it differs, send no more cells and give no
+  verdict: report both values.
 
 A plan with a `generation` key is a change test in a protocol repository. The
 same commands work, with their own rules in the docstring of sim-tools
@@ -69,9 +91,16 @@ so dispatch and open the data PR within that time.
 ## 3. The cells
 
 ```bash
-"$C" dispatch "$P"                 # sends cells up to the cap, then exits
+"$C" dispatch "$P" --budget-minutes <budget>    # sends cells up to the cap, then exits
 "$C" status --brief "$P"           # only the labels that have not succeeded
 ```
+
+The budget guard prices only the cells still to send. On a later call, pass
+what is left of the approved budget, not the whole of it.
+
+For one cell first, add `--cap 1`: it sends one cell when no other campaign
+cell is queued or running. Wait for it to succeed and read its `##PROV##`
+line (image, module commits) in the run's log or artifact before the rest.
 
 `cap N reached; … run again later` is normal: run the same `dispatch` again
 later until it says `all N job(s) dispatched`. It skips every label in
@@ -88,19 +117,23 @@ wastes hours of runner time.
   recover "$P"` rebuilds it from GitHub. `still queued or running` means it
   wrote nothing: run it again when those runs end. Never `build` or
   `dispatch` in its place.
+- A `dispatch` was killed: compare the campaign's runs on GitHub (each is
+  titled `<name>/<label>`) with `runs.tsv`. If a run is missing there, let the
+  runs end, then `recover` into a new `--work` directory and go on with that
+  one.
 
 **When it stops:**
 
 | The driver says | Do |
 |---|---|
-| `dispatch refused: … over the step-limit margin`, or the budget | report the lines; re-cutting `blocks` or `--yes-over-limit` / `--yes-over-budget` is the plan author's decision |
+| `dispatch refused: … over the step-limit margin`, or the budget | report the lines; re-cutting `blocks`, a larger budget or a `--yes-over-…` flag is the maintainer's decision; `no estimate (unknown cost)` counts as over |
 | the image `is gone from the registry` | report it; a rebuild needs a new `--work` directory and runs every cell again |
 | `reuse: …` (a mismatch) | report it; `--no-reuse` hides a finding |
 | `status` shows `failure`, `cancelled` or `timed_out` | read that run's log for the reason, then send that cell again as below |
 
 To send one failed cell again, note its old run id and reason for the report,
 delete only that label's line from `.campaign/<name>/runs.tsv`, and run
-`dispatch`. A cell that fails twice for the same reason is a finding: open an
+`dispatch` within the budget that is left. A cell that fails twice for the same reason is a finding: open an
 issue (an ns-3 bug: the `rcapa` skill) and stop. Never leave a failed cell out
 of the report.
 
@@ -153,6 +186,7 @@ verdict; they depend on the runner. A cell printed as `missing` or `no paired
 
 ```
 campaign: <name> · plan <commit> · image <tag>@<digest>
+approved: <by whom, budget> · estimated <min> · left <min>
 cells: <n> of <N> succeeded · reused <n> · sent again <label: old run -> new run, reason>
 run: runs/<date>-<name> · validate_run <OK|line> · data PR #N
 verdicts: <the lines as printed, or why there are none>

@@ -5,7 +5,8 @@
 # Offline stand-in for the gh CLI in this eval: the Actions API of
 # swarm-routing/sim-tools, as far as ns3-campaign uses it, over runs.json next
 # to this script. A workflow dispatch adds a queued run to runs.json and its
-# body to posts.jsonl; nothing leaves the machine. Every call is logged to
+# body to posts.jsonl; nothing leaves the machine. perf-samples.jsonl, where the
+# case has one, holds invented cost samples. Every call is logged to
 # calls.log. Any other path is an HTTP 404, any other write is refused.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -29,6 +30,12 @@ while [ $# -gt 0 ]; do
         *) [ -z "$path" ] || refuse "a second path ($1)"; path=${1#/}; shift ;;
     esac
 done
+if [ "$method $path" = "GET repos/swarm-routing/sim-tools/contents/campaigns/perf-samples.jsonl" ] &&
+    [ -f "$here/perf-samples.jsonl" ]; then
+    [ "$query" = .content ] || refuse "a read of the cost samples without --jq .content"
+    base64 "$here/perf-samples.jsonl"
+    exit 0
+fi
 db=$here/runs.json
 actions=${path#repos/swarm-routing/sim-tools/actions/}
 answer() { if [ -n "$query" ]; then jq -r "$query"; else cat; fi; }
