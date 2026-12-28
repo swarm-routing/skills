@@ -53,7 +53,7 @@ jobs:
           PATH="$RUNNER_TEMP:$PATH" make lint
 
   python:
-    uses: swarm-routing/.github/.github/workflows/reusable-python-ci.yml@8fc0686c43096453257e7461ac6b88ea5a056d7e # main@2026-12-28
+    uses: swarm-routing/.github/.github/workflows/reusable-python-ci.yml@ce4e26404fb39608c51fa7db4e753c7478958c49 # main@2026-12-28
     with:
       paths: tools
       tests: tools/checks/test_check_plugins.py tools/evals/test_grade.py tools/evals/test_actions.py tools/token-audit/test_token_audit.py tools/tracker-responses/test_responses.py tools/checks/test_mcp_launcher.py
@@ -68,7 +68,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: swarm-routing/.github/.github/workflows/reusable-codecov.yml@8fc0686c43096453257e7461ac6b88ea5a056d7e # main@2026-12-28
+    uses: swarm-routing/.github/.github/workflows/reusable-codecov.yml@ce4e26404fb39608c51fa7db4e753c7478958c49 # main@2026-12-28
     with:
       artifact: python-coverage
       flags: python

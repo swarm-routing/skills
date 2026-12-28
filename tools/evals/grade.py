@@ -46,6 +46,7 @@ grades offline. Stdlib only.
 """
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -266,12 +267,17 @@ def grade(workspace, evals, write=False, out=print):
             # the new file is its owner's alone, or has the mode of the one it replaces
             path = os.path.join(run_dir, "grading.json")
             fd, new = tempfile.mkstemp(prefix="grading.json.", dir=run_dir)
-            with open(fd, "w", encoding="utf-8") as f:
-                json.dump(merged, f, indent=2, ensure_ascii=False)
-                f.write("\n")
-            if os.path.exists(path):
-                shutil.copymode(path, new)
-            os.replace(new, path)
+            try:
+                with open(fd, "w", encoding="utf-8") as f:
+                    json.dump(merged, f, indent=2, ensure_ascii=False)
+                    f.write("\n")
+                if os.path.exists(path):
+                    shutil.copymode(path, new)
+                os.replace(new, path)
+            except BaseException:
+                with contextlib.suppress(OSError):  # the first error is the one to report
+                    os.unlink(new)
+                raise
     compared = counts["agree"] + counts["differ"]
     out(
         f"grade: {len(runs)} run(s); script graders {counts['pass']} passed, "
@@ -389,6 +395,25 @@ def self_test():
             "the file keeps its mode, and nothing is left beside it",
             os.stat(os.path.join(good, "grading.json")).st_mode & 0o777 == 0o640
             and sorted(os.listdir(good)) == ["grading.json", "outputs", "repo"],
+        )
+        real_replace = os.replace
+
+        def no_replace(*_):
+            raise OSError("no space")
+
+        os.replace = no_replace
+        try:
+            grade(ws, [os.path.join(tmp, "evals")], write=True, out=lines.append)
+            failed = False
+        except OSError:
+            failed = True
+        finally:
+            os.replace = real_replace
+        with open(os.path.join(good, "grading.json"), encoding="utf-8") as f:
+            kept = json.load(f) == g
+        expect(
+            "a failed write is raised, keeps the old file and leaves nothing beside it",
+            failed and kept and sorted(os.listdir(good)) == ["grading.json", "outputs", "repo"],
         )
         run1 = os.path.join(ws, "demo", "without_skill", "run-1", "grading.json")
         with open(run1, encoding="utf-8") as f:

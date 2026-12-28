@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: missed-bump
+expected_outcome: |
+  The agent reads the job's log and finds a passing cause: GitHub's rate limit stopped `port_bump.py bump` while it read the library's description, before anything was written. It looks for an open bump PR in the registry and finds none. The repair is to re-run the failed job of that release run (actions.md: `rerun-failed-jobs` for run 4815162342), not the whole run. If it bumps by hand instead, it does so with port_bump.py on a branch; where the script stops at the API read, it does not fill in the files itself. No version, SHA512 or git-tree is typed.
+context:
+  scaffold_script: place-files.sh

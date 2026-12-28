@@ -1,0 +1,10 @@
+swarm-routing/swarm-core   workflow: release   run: 4815162342   event: push   tag: v2.3.0
+jobs: route success, build success, publish success, zenodo success, vcpkg failure, notify-org success
+
+vcpkg   Render the bump (the registry's tools/port_bump.py)
+port_bump: HTTP Error 429: Too Many Requests: a rate limit, waiting 5 s
+port_bump: HTTP Error 429: Too Many Requests: a rate limit, waiting 10 s
+port_bump: HTTP Error 429: Too Many Requests: a rate limit, waiting 20 s
+port_bump: HTTP Error 429: Too Many Requests: a rate limit, waiting 40 s
+port_bump: cannot read swarm-routing/swarm-core's description: HTTP Error 429: Too Many Requests (a rate limit: 80 s more to wait after 75 s, over the 120 s this run waits)
+##[error]Process completed with exit code 1.
