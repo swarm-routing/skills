@@ -44,11 +44,12 @@ the library's API (`access to this repository is not enabled`).
 | What it shows | Next |
 |---|---|
 | `current`, or `vcpkg: <port> X.Y.Z is the registry baseline` | nothing to do |
-| `behind` | the open PRs, then step 2 or 3 |
+| `behind` | `status` reads tags: check that the newer one has its release, then the open PRs, then step 2 or 3 |
+| `not checked` | its release is not on GitHub: say so in the report, never infer the released version |
 | `unknown (...)` | its tags could not be read, or do not reach the baseline: report the reason, do not call the port current |
 | a `bot/vcpkg-<repo>` PR, or another open PR that names the port and version | step 2: shepherd it |
 | `no bot/vcpkg-<repo> PR`, or an open `[vcpkg] <repo> <tag>: port not bumped` ticket in swarm-routing/.github | step 3 |
-| `no <port> in versions/baseline.json` | step 4 |
+| `no <port> in versions/baseline.json` | no `ports/<port>/` either: step 4; else `check` fails too: step 5 |
 | `check` prints FAIL | step 5 |
 
 ## 2. A bump PR is open: shepherd it
