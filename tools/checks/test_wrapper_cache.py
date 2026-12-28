@@ -193,6 +193,14 @@ def wait_for(cond, seconds=30):
     return cond()
 
 
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
 def start(env):
     return subprocess.Popen(
         [W["fidelity"]],
@@ -221,13 +229,19 @@ def abandoned_lock(cache, pid):
 def check_two_waiters(base, plain, label, pid):
     """Two waiters find the same abandoned lock. The slow one is stopped after
     its checks, right before it acts on the lock; the fast one takes the lock and
-    is stopped inside its fetch. The slow one then goes on: it must wait."""
+    is stopped inside its fetch. The slow one then goes on: it must wait. Its next
+    step shows which it did: it sleeps before another try, or it fetches."""
     name = "two-" + label.replace(" ", "-")
     cache = os.path.join(base, "cache-" + name)
     lock = abandoned_lock(cache, pid)
     # the step that acts on the lock: `rm -rf .../lock.d` or a link into lock.d
     slow_path, slow = pause_path(base, name + "-slow", plain, "rm", "*/lock.d")
     slow_path, _ = pause_path(base, name + "-slow", plain, "ln", "*/lock.d/*")
+    marks = []
+    for cmd, pattern in (("sleep", "1"), ("git", "fetch")):  # noted, not stopped
+        slow_path, d = pause_path(base, f"{name}-slow-{cmd}", slow_path, cmd, pattern)
+        open(os.path.join(d, "go"), "w").close()
+        marks.append(os.path.join(d, "at"))
     fast_path, fast = pause_path(base, name + "-fast", plain, "git", "fetch")
     a = b = None
     try:
@@ -235,9 +249,11 @@ def check_two_waiters(base, plain, label, pid):
         at_b = wait_for(lambda: os.path.exists(os.path.join(slow, "at")))
         a = start(env_for(base, cache, fast_path))
         at_a = wait_for(lambda: os.path.exists(os.path.join(fast, "at")))
+        owner = read(os.path.join(lock, "pid"))
         open(os.path.join(slow, "go"), "w").close()
-        time.sleep(3)
-        held = b.poll() is None and a.poll() is None and os.path.isdir(lock)
+        wait_for(lambda: any(map(os.path.exists, marks)))
+        slept, fetched = map(os.path.exists, marks)
+        held = slept and not fetched and owner and read(os.path.join(lock, "pid")) == owner
         open(os.path.join(fast, "go"), "w").close()
         out_a, err_a = a.communicate(timeout=60)
         out_b, err_b = b.communicate(timeout=60)
@@ -446,6 +462,50 @@ def main():
         check(
             at and left and r.returncode == 0 and not os.path.exists(lock),
             f"without flock, a lock whose second owner was killed is taken over: {r.stderr.strip()!r}",
+        )
+
+        # A run stopped by a signal inside its fetch leaves no lock and no files.
+        cache = os.path.join(base, "cache-term")
+        ref_dir = os.path.join(cache, "swarm-routing/checkouts/github/main")
+        path, d = pause_path(base, "term", nopid_path, "git", "fetch")
+        p = start(env_for(base, cache, path))
+        at = wait_for(lambda: os.path.exists(os.path.join(d, "at")))
+        os.killpg(p.pid, signal.SIGTERM)
+        p.communicate(timeout=30)
+
+        def left_over():
+            return [n for n in os.listdir(ref_dir) if n == "lock.d" or n.startswith(".tmp.")]
+
+        wait_for(lambda: not left_over(), 10)
+        check(
+            at and p.returncode != 0 and not left_over(),
+            f"without flock, a run stopped by SIGTERM cleans up: {left_over()}",
+        )
+
+        # The lock's chain names the pid this run has now (pids are reused).
+        cache = os.path.join(base, "cache-reuse")
+        lock = abandoned_lock(cache, dead.pid)
+        ends = [subprocess.Popen(["true"]) for _ in range(2)]
+        for p in ends:
+            p.wait()
+        mine, last = (p.pid for p in ends)
+        for heir, pid in (("none", mine), (mine, last)):
+            with open(os.path.join(lock, f"heir.{heir}"), "w") as f:
+                f.write(f"{pid}\n")
+        d = os.path.join(base, "reuse")
+        os.makedirs(d)
+        with open(os.path.join(d, "sh"), "w") as f:
+            f.write(f"#!/usr/bin/env bash\necho {mine}\n")  # the block asks sh for its pid
+        os.chmod(os.path.join(d, "sh"), 0o755)
+        p = start(env_for(base, cache, d + os.pathsep + nopid_path))
+        try:
+            _, err = p.communicate(timeout=20)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            _, err = p.communicate()
+        check(
+            p.returncode == 0 and not os.path.exists(lock),
+            f"without flock, an abandoned chain that names our own pid is taken over: {err.strip()!r}",
         )
 
         # token-audit installed alone: offline falls back to the last snapshot.
