@@ -19,7 +19,7 @@ is in the org's
 | Linux or macOS, `git`, `make`, `bash` | any recent | everything |
 | Python | 3.11 or newer | the checks and tools (standard library only) |
 | actionlint | 1.7.12 (`pip install actionlint-py==1.7.12.25`) | `make lint` |
-| shellcheck | 0.10 (`pip install shellcheck-py==0.10.0.1`) | the wrapper and grader scripts |
+| shellcheck | 0.11.0 (`pip install shellcheck-py==0.11.0.1`) | `make lint` |
 | ruff | 0.17.1 | Python lint and format |
 | Docker with its daemon running, or Go | Docker: any recent; Go: 1.27 (swarm-routing/.github `go.mod`) | `make headers`: the licence gate CI runs, from the ci-tools image, or built with `go` when docker is absent |
 | Claude Code (`claude`) | current | optional: `claude plugin validate .`, trying a skill as a plugin |
@@ -86,8 +86,7 @@ with this checkout at `/src`, if you want a clean Python. There is no
 ## Lint and format
 
 ```bash
-make lint      # actionlint
-find skills \( -path '*/scripts/*' -o -path '*/graders/*.sh' \) -type f -print0 | xargs -0 -r shellcheck
+make lint      # actionlint; shellcheck on the wrappers, the MCP launcher and the script graders
 ruff check tools && ruff format --check tools   # as python / python, with the org's ruff.toml
 make headers   # licence headers (fetches the org tools)
 make org-sync-check
@@ -98,7 +97,7 @@ make check     # lint, test, headers and org-sync together
 
 | Workflow | Job (check name) | What it checks | Required |
 | --- | --- | --- | --- |
-| `ci.yml` | `plugins` | `make test`; actionlint; shellcheck on the wrappers and script graders | yes |
+| `ci.yml` | `plugins` | `make test`; `make lint` | yes |
 | `ci.yml` | `python / python` | ruff and the Python tests with coverage | yes |
 | `licence.yml` | `headers / licence` | licence headers | yes |
 | `org-sync.yml` | `check / org-sync` | the org-managed files match the templates | yes |

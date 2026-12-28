@@ -50,8 +50,7 @@ jobs:
           curl --proto =https --tlsv1.2 -fsSL --retry 3 -o "$RUNNER_TEMP/actionlint.tgz" "$ACTIONLINT_URL"
           echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/actionlint.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" .github/workflows/*.yml
-          find skills tools/mcp \( -path '*/scripts/*' -o -path '*/graders/*.sh' -o -path 'tools/mcp/*' \) -type f -print0 | xargs -0 -r shellcheck
+          PATH="$RUNNER_TEMP:$PATH" make lint
 
   python:
     uses: swarm-routing/.github/.github/workflows/reusable-python-ci.yml@ce4e26404fb39608c51fa7db4e753c7478958c49 # main@2026-12-28

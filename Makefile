@@ -29,6 +29,7 @@ test: ## the fast tests CI runs on every PR
 
 lint: ## static checks, no changes
 	actionlint
+	find skills tools/mcp \( -path '*/scripts/*' -o -path '*/graders/*.sh' -o -path 'tools/mcp/*' \) -type f -print0 | xargs -0 -r shellcheck
 
 format: ## apply the formatters
 	@echo "make format: nothing to do in this repo (kind skills)"
