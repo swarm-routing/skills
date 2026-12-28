@@ -1,0 +1,23 @@
+# Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
+# SPDX-License-Identifier: MIT OR GPL-2.0-only
+#
+# ARA against AODV in a sparse and a dense field.
+# An eval fixture: not a campaign the org has run.
+name = "ara-density-check"
+base = "3.48-optimized"
+arms = ["ara", "aodv"]
+reference = "aodv"
+seeds = 20
+cap = 2
+modules = [
+  "ara=swarm-routing/ARA@36c820a1b6f2570f2a40991259402e3bc4da5b2f:ns3",
+  "swarm-core=swarm-routing/swarm-adapter-ns3@36d9d75eddbd2c8489bfaba822f7abd89163463a",
+  "routing-bench=swarm-routing/ns3-tools@3d279b83392a00288050574cee4288f30205658b:ns3/routing-bench",
+]
+
+[cells.sparse]
+args = "--scenario=paper --nNodes=30 --time=100 --speed=10 --pause=30 --transport=udp"
+
+[cells.dense]
+args = "--scenario=paper --nNodes=80 --time=100 --speed=10 --pause=30 --transport=udp"
+blocks = 4
