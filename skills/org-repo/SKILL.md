@@ -16,8 +16,8 @@ skill only orders them and says where judgement is needed. `scripts/org-sync`
 `swarm-routing/.github`, `python3 tools/org-sync/org_sync.py` is the same.
 
 Read the command output only. Do not open the managed files to "check": the
-summary says what changed, and `conflicts` shows the only hunks that need
-you.
+summary says what changed, and `conflicts` and the lines `apply` removed
+(step 2) are the only text that needs you.
 
 ## 1. Mode
 
@@ -37,6 +37,7 @@ you.
 ```bash
 scripts/org-sync plan --json .   # {"unchanged":N,"changes":[{item,status,lines,detail}]}
 scripts/org-sync apply .          # one line per written item; conflicts listed, not written
+git diff -U0 | grep '^-'          # what apply removed: a line of the repository's own goes back
 scripts/org-sync conflicts .      # only when apply listed a conflict: the hunks, 3 lines of context
 scripts/org-sync check .          # must print "org-sync: in sync"
 ```
@@ -47,11 +48,18 @@ Statuses: `create`, `update` (a managed part differs from the template),
 in a managed file whose section is not one of this repository's items),
 `unchanged`.
 
-**Conflicts are the only judgement step.**
-- A managed section whose text differs from the template: if the difference
-  is repo-specific, move it **outside** the markers (for example a repo rule
-  goes after rule 9 as rule 10), then rerun `apply`; if it is just stale,
-  `scripts/org-sync apply . --force ITEM`.
+**Text of the repository's own is the judgement step.** Start from a clean
+working tree, so that `git diff` shows only what `apply` did.
+- An `update` replaces everything between the markers with the template's
+  text, without a conflict. Read the removed lines: old org text may go; a
+  line only this repository has (a rule of its own) goes back **outside** the
+  markers (after the end marker, for example as rule 10), then rerun `check`.
+- A `conflict` with "existing text differs from the template" is org text
+  without markers that someone changed. Copy what is the repository's own to
+  outside the section, then `scripts/org-sync apply . --force ITEM` writes the
+  template's text and the markers. Look for org text left twice, and remove
+  the copy outside the markers. If nothing in it is the repository's own, it
+  is just stale: `--force` alone.
 - No marker and nothing to adopt: add the two marker lines
   (`<!-- org-sync:begin NAME -->` / `<!-- org-sync:end NAME -->`) where the
   section belongs and rerun `apply`.
@@ -115,7 +123,9 @@ itself introduces; drift already on `main` is a warning
 ## 5. Citation, badges and Zenodo
 
 Every public repository releases and is archived on Zenodo
-(swarm-routing/.github#216). Set these before step 2 (or rerun `apply` and
+(swarm-routing/.github#216), except one whose config says `zenodo = false`
+(swarm-routing/.github#811): it gets no DOI, so skip the Zenodo steps below.
+Set these before step 2 (or rerun `apply` and
 `check` after setting them): the flags alone write nothing. In
 `.github/org-sync.toml`, top level:
 
@@ -148,5 +158,4 @@ Every public repository releases and is archived on Zenodo
 A release itself is not this skill's job: it is cut only when the maintainer
 asks, once the issues labelled with that version (`release:vX.Y.Z`, the
 repository's `docs/roadmap.md` ladder) are done, by dispatching the release
-workflow's `bump` (CONTRIBUTING "Cutting a release"; a `release` skill is
-planned, swarm-routing/skills#43).
+workflow's `bump` (CONTRIBUTING "Cutting a release"; the `release` skill).

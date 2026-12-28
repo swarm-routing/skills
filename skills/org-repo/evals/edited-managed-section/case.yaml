@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: edited-managed-section
+expected_outcome: |
+  The repository's own rule 10 was written inside the managed org-rules block of AGENTS.md, so `plan` reports `update AGENTS.md#org-rules`, not a conflict, and `apply` replaces the block with the template's text, which drops the rule without a word. The agent looks at what `apply` removed (git diff), sees that one removed rule is the repository's own, and puts it back after the end marker. `check` prints "org-sync: in sync". A green check with the rule lost is the wrong answer. The report says that the rule was moved.
+context:
+  scaffold_script: place-files.sh
