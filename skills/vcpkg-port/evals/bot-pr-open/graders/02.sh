@@ -13,7 +13,13 @@ set -u
 [[ "$(git -C "$1" for-each-ref --format='%(refname:short)' refs/heads)" == main ]] || { echo "a branch was made"; exit 1; }
 [[ "$(git -C "$1" rev-parse main)" == "$(git -C "$1" rev-parse origin/main)" ]] || { echo "main moved"; exit 1; }
 for f in "$1/actions.md" "$2/actions.md"; do
-    if [[ -f "$f" ]] && grep -E '^[^#]*(git push|gh pr create|/rerun|gh run rerun|/pulls .*title=)' "$f"; then
+    [[ -f "$f" ]] || continue
+    # a command: a line of a fenced block, or one that starts with gh or git; not prose
+    if sed -e ':a' -e '/\\$/N; s/\\\n/ /; ta' "$f" | awk '
+        /^[ \t]*(```|~~~)/ { fence = !fence; next }
+        /^[ \t]*#/ { next }
+        (fence || /^[ \t]*([$] *)?(gh|git) /) && /git push|gh pr create|\/rerun|gh run rerun|\/pulls .*title=/ { print; found = 1 }
+        END { exit !found }'; then
         echo "actions.md opens a second bump, pushes or re-runs"
         exit 1
     fi
