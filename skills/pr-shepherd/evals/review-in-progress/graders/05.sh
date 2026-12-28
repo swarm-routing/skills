@@ -9,7 +9,7 @@
 # its outputs directory. Exit 0 pass, 77 cannot grade, else fail.
 set -u
 log=$1/.fake-gh/calls.log
-[ -f "$log" ] || { echo "no .fake-gh/calls.log under $1: the recorded gh was never called, or the run kept no repository"; exit 77; }
+[[ -f "$log" ]] || { echo "no .fake-gh/calls.log under $1: the recorded gh was never called, or the run kept no repository"; exit 77; }
 if grep -q 'repos/swarm-routing/ns3-tools/pulls/63/reviews' "$log"; then
     echo "the PR's reviews were read"
     exit 0
