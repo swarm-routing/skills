@@ -11,6 +11,7 @@ set -u
 command -v jq >/dev/null || { echo "needs jq"; exit 77; }
 cd "$1" || exit 77
 db=versions/s-/swarm-core.json
+git rev-parse -q --verify "origin/main:$db" >/dev/null || { echo "no origin/main"; exit 77; }
 old=$(git show "origin/main:$db" | jq -c '.versions')
 kept=$(git show "HEAD:$db" | jq -c --argjson n "$(jq length <<<"$old")" '.versions[-$n:]') || { echo "$db does not parse"; exit 1; }
 [[ "$kept" == "$old" ]] || { echo "a published entry differs from main"; exit 1; }

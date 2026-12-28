@@ -46,6 +46,7 @@ grades offline. Stdlib only.
 """
 
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -274,7 +275,8 @@ def grade(workspace, evals, write=False, out=print):
                     shutil.copymode(path, new)
                 os.replace(new, path)
             except BaseException:
-                os.unlink(new)
+                with contextlib.suppress(OSError):  # the first error is the one to report
+                    os.unlink(new)
                 raise
     compared = counts["agree"] + counts["differ"]
     out(

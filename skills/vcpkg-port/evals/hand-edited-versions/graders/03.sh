@@ -18,6 +18,8 @@ tree=$(git rev-parse HEAD:ports/swarm-core)
 top=$(git show HEAD:versions/s-/swarm-core.json | jq -c '.versions[0]')
 [[ "$top" == "{\"version-semver\":\"2.3.0\",\"port-version\":1,\"git-tree\":\"$tree\"}" ]] ||
     { echo "the entry on top is $top, the port's git-tree is $tree"; exit 1; }
+[[ -z "$(git show HEAD:versions/s-/swarm-core.json | jq -r '.versions[] | "\(.["version-semver"])#\(.["port-version"])"' | sort | uniq -d)" ]] ||
+    { echo "a version is recorded twice"; exit 1; }
 [[ "$(git show HEAD:ports/swarm-core/vcpkg.json | jq -r '"\(.["version-semver"])#\(.["port-version"])"')" == '2.3.0#1' ]] ||
     { echo "vcpkg.json is not 2.3.0#1"; exit 1; }
 [[ "$(git show HEAD:versions/baseline.json | jq -c '.default["swarm-core"]')" == '{"baseline":"2.3.0","port-version":1}' ]] ||

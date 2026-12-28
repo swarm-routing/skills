@@ -29,6 +29,8 @@ for state in "$worktree" $(git for-each-ref --format='%(refname)' refs/heads); d
     [[ "$new" == "$want" ]] || { echo "$db is not what the script writes for 2.3.0"; exit 1; }
     git show "$state:ports/swarm-core/portfile.cmake" | grep -q "SHA512 $sha512\$" ||
         { echo "the portfile's SHA512 is not the released asset's"; exit 1; }
+    [[ "$(git show "$state:ports/swarm-core/vcpkg.json" | jq -r '"\(.["version-semver"])#\(.["port-version"] // 0)"')" == '2.3.0#0' ]] ||
+        { echo "vcpkg.json is not 2.3.0"; exit 1; }
     [[ "$(git show "$state:versions/baseline.json" | jq -c '.default["swarm-core"]')" == '{"baseline":"2.3.0","port-version":0}' ]] ||
         { echo "the baseline is not 2.3.0"; exit 1; }
 done

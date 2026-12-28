@@ -9,10 +9,11 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 git init -q -b main . && git config user.email eval@example.org && git config user.name eval
-git remote add origin https://github.com/swarm-routing/vcpkg-registry
 cp -R "$here/files/base/." .
 git add -A && git commit -qm "feat(ports): swarm-core 2.2.1"
-git update-ref refs/remotes/origin/main HEAD
+# origin is local, so that a fetch cannot replace the cut-down main with the real one
+git init -q --bare .git/origin.git && git remote add origin ./.git/origin.git
+git push -q origin main
 mkdir .ci && cp "$here/files/vcpkg.log" .ci/vcpkg.log
 cp -R "$here/files/fake-gh" .fake-gh
 printf '%s\n' .ci/ .fake-gh/ >> .git/info/exclude

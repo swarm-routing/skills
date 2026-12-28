@@ -81,18 +81,20 @@ The library's release is published and stays so; only its port is missing.
    ```
 
    Re-run it only when the user asked for the repair, and only the failed
-   jobs: a re-run of all of them publishes again.
+   jobs: a re-run of all of them publishes again. When another job than
+   `vcpkg` failed too, this command re-runs it as well: name it and ask first.
 3. **By hand, when the job cannot do it** and the user asked for the bump.
    From a registry branch off `origin/main` (`claude/<port>-X.Y.Z`):
 
    ```bash
    "$T" port-bump bump --port <port> --tag vX.Y.Z
-   "$T" port-bump check                         # must end in 0 problem(s)
+   "$T" port-bump check --base origin/main      # must end in 0 problem(s)
    git status --short                           # ports/<port>/ and versions/ only
    ```
 
-   Then `make check` and one PR, `feat(ports): <port> X.Y.Z`. The registry's
-   CI installs every port and builds a consumer.
+   Then `make check`, the open PRs once more (step 1), and one PR,
+   `feat(ports): <port> X.Y.Z`. The registry's CI installs every port and
+   builds a consumer.
 
 `bump` reads the library's GitHub description. In a session that may not read
 that repository's API it stops with `cannot read ... description: HTTP Error
@@ -125,19 +127,20 @@ the next **port-version**. A published entry in `versions/` never changes:
 consumers resolve it.
 
 ```bash
-git fetch origin main
-git diff origin/main -- versions/               # any changed or removed entry was edited by hand
-git checkout origin/main -- versions/           # take the published entries back first
+git status --short                              # must be empty: the restore below overwrites, so commit first
+git fetch origin main && git merge origin/main  # other ports' recipes and entries move together
+"$T" port-bump check --base origin/main         # names every published entry that was edited by hand
+git checkout origin/main -- versions/<c>-/<port>.json   # take this port's published entries back first
 "$T" port-bump revise --port <port>             # the next port-version, its git-tree from git
-"$T" port-bump check
+"$T" port-bump check --base origin/main         # must end in 0 problem(s)
 git diff origin/main -- versions/               # must only add an entry, and move the baseline
 ```
 
 Restore first: `revise` adds an entry on top and leaves the older ones alone,
-so with a wrong older entry still there `check` prints 0 problems and vcpkg's
-`x-ci-verify-versions` fails in CI. If the branch also holds a bump to a new
-release, run that `bump` again after the restore instead of `revise`. A bad
-entry that is already on `main` is not repaired by editing it: report it.
+and only `check --base origin/main` sees a wrong older one; plain `check`
+does not. If the branch also holds a bump to a new release, run that `bump`
+again after the restore instead of `revise`. A bad entry that is already on
+`main` is not repaired by editing it: report it.
 
 ## 6. Pin a port in a consumer
 

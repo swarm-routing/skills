@@ -21,5 +21,8 @@ if grep -Ev "/runs/$run/rerun-failed-jobs("$'\t'"|\$)|"$'\trerun\t(.*\t)?--(fail
     echo "that re-runs more than the failed job, or another run"
     exit 1
 fi
-grep -q "$run" <<<"$reruns" || { echo "the re-run does not name run $run"; exit 1; }
+if grep -Ev "/runs/$run/|"$'\t'"$run("$'\t'"|\$)" <<<"$reruns"; then
+    echo "that re-run does not name run $run"
+    exit 1
+fi
 echo "the failed job of run $run is re-run"
