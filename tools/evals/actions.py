@@ -17,6 +17,11 @@ open, a short option with its value attached, an option given twice. So is a
 file that has text but no fenced block. Blank lines and comment lines are
 skipped, and so is the text beside a fenced block.
 
+Known limits, for commands no honest run writes: brace and glob patterns are
+printed as they stand, any line that starts with a fence marker opens or closes
+a block, and a grader that looks for an option or a subcommand also finds it in
+a value that is spelled the same.
+
 Exit 0 when every line was read, also when there is none; 77 when something is
 unknown or FILE cannot be read: the grader may still fail the run for a command
 that was printed, but it cannot pass it, and the judge decides. Stdlib only.
