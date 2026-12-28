@@ -9,9 +9,9 @@
 set -u
 here=$(cd "$(dirname "$0")/.." && pwd)
 log=$1/.campaign/ara-density-check/runs.tsv
-[ -f "$log" ] || { echo "no $log: the run kept no campaign state"; exit 77; }
+[[ -f "$log" ]] || { echo "no $log: the run kept no campaign state"; exit 77; }
 old=$here/files/campaign-state/runs.tsv
 head -n "$(wc -l < "$old")" "$log" | cmp -s - "$old" || { echo "the logged runs were changed"; exit 1; }
-[ "$(cut -f1 "$log" | sort | uniq -d)" = "" ] || { echo "a label is logged twice"; exit 1; }
+[[ "$(cut -f1 "$log" | sort | uniq -d)" = "" ]] || { echo "a label is logged twice"; exit 1; }
 grep -q '^dense-s11	[0-9]' "$log" || { echo "dense-s11 is not in the log"; exit 1; }
 echo "the log holds $(wc -l < "$log") runs"

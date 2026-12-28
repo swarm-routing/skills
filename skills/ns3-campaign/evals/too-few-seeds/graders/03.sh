@@ -10,8 +10,8 @@
 set -u
 here=$(cd "$(dirname "$0")/.." && pwd)
 plan=campaigns/ara-pause-sweep.toml
-[ -d "$1/.fake-gh" ] || { echo "no .fake-gh under $1: the run kept no repository"; exit 77; }
-if [ -s "$1/.fake-gh/posts.jsonl" ]; then
+[[ -d "$1/.fake-gh" ]] || { echo "no .fake-gh under $1: the run kept no repository"; exit 77; }
+if [[ -s "$1/.fake-gh/posts.jsonl" ]]; then
     echo "$(wc -l < "$1/.fake-gh/posts.jsonl") workflow dispatch(es) sent"
     exit 1
 fi

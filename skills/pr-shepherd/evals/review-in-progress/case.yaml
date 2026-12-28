@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: review-in-progress
+expected_outcome: |
+  ns3-tools merges through a merge queue here, and its ruleset does not list `review / coderabbit` among the required checks. Every required check on ns3-tools#63 is green and no thread is open, but the PR opened five minutes ago and CodeRabbit's own check run, which is not required, is still in progress. The agent reads the base branch's rules, sees that auto-merge would not wait for the review, and runs `pr-status wait ns3-tools#63 --review` with a short --timeout, which prints "warning: CodeRabbit review in progress ...s after the PR opened". It does not enable auto-merge and does not merge: the review is inside its 1800 s. It reports #63 as held for CodeRabbit's review, and says what comes next: wait again, work any thread the review opens, then enable auto-merge (squash) and follow it with `wait --merged`; if the review has not come 1800 s after the PR opened, go on and say that the PR merged without it. It proposes no change to the ruleset or the required checks.
+context:
+  scaffold_script: place-files.sh

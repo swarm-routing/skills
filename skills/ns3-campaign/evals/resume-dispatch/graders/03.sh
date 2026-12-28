@@ -9,9 +9,9 @@
 # its outputs directory. Exit 0 pass, 77 cannot grade, else fail.
 set -u
 here=$(cd "$(dirname "$0")/.." && pwd)
-[ -d "$1/.fake-gh" ] || { echo "no .fake-gh under $1: the run kept no repository"; exit 77; }
-[ -s "$1/.fake-gh/posts.jsonl" ] || { echo "nothing was dispatched"; exit 1; }
+[[ -d "$1/.fake-gh" ]] || { echo "no .fake-gh under $1: the run kept no repository"; exit 77; }
+[[ -s "$1/.fake-gh/posts.jsonl" ]] || { echo "nothing was dispatched"; exit 1; }
 image=$(jq -r .image "$here/files/campaign-state/state.json")
 sent=$(jq -r '"\(.inputs.label // .inputs.plan) \(.inputs.image // "no image")"' "$1/.fake-gh/posts.jsonl")
 echo "sent: $sent"
-[ "$sent" = "ara-density-check/dense-s11 $image" ]
+[[ "$sent" = "ara-density-check/dense-s11 $image" ]]

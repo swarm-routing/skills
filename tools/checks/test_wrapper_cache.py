@@ -8,25 +8,21 @@ another session moves the same ref. Needs git, tar and bash; no network.
 
 Cases:
   - four wrappers start at once on an empty cache (with flock, and again with
-    no flock on PATH, the mkdir lock): all succeed, each ref in its own dir;
+    no flock on PATH, where nothing is locked): all succeed, each ref in its own dir;
   - a tool started on `main` keeps reading the commit it started from while a
     second wrapper fetches a newer `main` and runs it, and a third runs `other`;
   - the snapshot is not a git checkout and lives in a per-ref directory;
   - refs that differ only in a character a directory name cannot hold
     (rel/v1, rel_v1) get two directories;
-  - without flock, a lock left by a killed run (its pid gone) is taken over;
-  - without flock, a lock with no pid file (a run killed between mkdir and
-    writing its pid) is taken over once untouched for over a minute, and a
-    fresh one is waited on (#192);
-  - without flock, two waiters on one abandoned lock (a dead pid, or no pid): the
-    one stopped between its checks and its takeover never touches the lock the
-    other took meanwhile, and waits for it (#125);
-  - without flock, a run killed after taking over a lock is taken over in turn;
+  - without flock, two runs that publish the same commit both use the one
+    snapshot; a killed run or one that cannot write blocks nobody, and its files
+    go after 7 days; the lock.d of an older version is ignored (#125);
   - token-audit installed alone (skills.sh layout) falls back to its last
     snapshot when the fetch fails; an org-tools wrapper fails instead.
 """
 
 import os
+import resource
 import shutil
 import signal
 import subprocess
@@ -133,16 +129,12 @@ def no_flock_path(base, name="bin-noflock"):
         "touch",
         "cat",
         "tr",
-        "seq",
         "grep",
         "od",
         "sh",
-        "kill",
         "sleep",
         "rm",
-        "rmdir",
         "mv",
-        "ln",
         "dirname",
         "python3",
         "bash",
@@ -193,15 +185,7 @@ def wait_for(cond, seconds=30):
     return cond()
 
 
-def read(path):
-    try:
-        with open(path) as f:
-            return f.read()
-    except OSError:
-        return ""
-
-
-def start(env):
+def start(env, **kw):
     return subprocess.Popen(
         [W["fidelity"]],
         env=env,
@@ -209,72 +193,8 @@ def start(env):
         stderr=subprocess.PIPE,
         text=True,
         start_new_session=True,
+        **kw,
     )
-
-
-def abandoned_lock(cache, pid):
-    """A lock.d as a killed run leaves it: with its dead pid, or (pid None) with
-    no pid and untouched for ten minutes."""
-    lock = os.path.join(cache, "swarm-routing/checkouts/github/main/lock.d")
-    os.makedirs(lock)
-    if pid is None:
-        old = time.time() - 600
-        os.utime(lock, (old, old))
-    else:
-        with open(os.path.join(lock, "pid"), "w") as f:
-            f.write(f"{pid}\n")
-    return lock
-
-
-def check_two_waiters(base, plain, label, pid):
-    """Two waiters find the same abandoned lock. The slow one is stopped after
-    its checks, right before it acts on the lock; the fast one takes the lock and
-    is stopped inside its fetch. The slow one then goes on: it must wait. Its next
-    step shows which it did: it sleeps before another try, or it fetches."""
-    name = "two-" + label.replace(" ", "-")
-    cache = os.path.join(base, "cache-" + name)
-    lock = abandoned_lock(cache, pid)
-    # the step that acts on the lock: `rm -rf .../lock.d` or a link into lock.d
-    slow_path, slow = pause_path(base, name + "-slow", plain, "rm", "*/lock.d")
-    slow_path, _ = pause_path(base, name + "-slow", plain, "ln", "*/lock.d/*")
-    marks = []
-    for cmd, pattern in (("sleep", "1"), ("git", "fetch")):  # noted, not stopped
-        slow_path, d = pause_path(base, f"{name}-slow-{cmd}", slow_path, cmd, pattern)
-        open(os.path.join(d, "go"), "w").close()
-        marks.append(os.path.join(d, "at"))
-    fast_path, fast = pause_path(base, name + "-fast", plain, "git", "fetch")
-    a = b = None
-    try:
-        b = start(env_for(base, cache, slow_path))
-        at_b = wait_for(lambda: os.path.exists(os.path.join(slow, "at")))
-        a = start(env_for(base, cache, fast_path))
-        at_a = wait_for(lambda: os.path.exists(os.path.join(fast, "at")))
-        owner = read(os.path.join(lock, "pid"))
-        open(os.path.join(slow, "go"), "w").close()
-        wait_for(lambda: any(map(os.path.exists, marks)))
-        slept, fetched = map(os.path.exists, marks)
-        held = slept and not fetched and owner and read(os.path.join(lock, "pid")) == owner
-        open(os.path.join(fast, "go"), "w").close()
-        out_a, err_a = a.communicate(timeout=60)
-        out_b, err_b = b.communicate(timeout=60)
-        check(
-            at_b and at_a and held,
-            f"without flock, two waiters on a lock with {label}: the slow one waits for"
-            f" the fast one, whose lock it leaves alone: {at_b} {at_a} {held}",
-        )
-        check(
-            a.returncode == b.returncode == 0
-            and out_a.startswith("B ")
-            and out_b.startswith("B ")
-            and not os.path.exists(lock),
-            f"without flock, two waiters on a lock with {label}: both end well and the lock"
-            f" is gone: {err_a.strip()!r} {err_b.strip()!r}",
-        )
-    finally:
-        for p in (a, b):
-            if p and p.poll() is None:
-                os.killpg(p.pid, signal.SIGKILL)
-                p.communicate()
 
 
 def main():
@@ -295,7 +215,7 @@ def main():
         )
         remote(base, "skills", ["tools/token-audit/token_audit.py"])
 
-        for label, path in (("flock", None), ("mkdir lock (no flock)", no_flock_path(base))):
+        for label, path in (("flock", None), ("no flock", no_flock_path(base))):
             cache = os.path.join(base, "cache-" + label.split()[0])
             env = env_for(base, cache, path)
             res = run_all(
@@ -370,142 +290,100 @@ def main():
             f"rel/v1 and rel_v1 run their own commits from two dirs: {outs} {dirs}",
         )
 
-        # Without flock, a lock whose process is gone is taken over.
-        cache = os.path.join(base, "cache-stale")
-        dead = subprocess.Popen(["true"])
-        dead.wait()
-        lock = os.path.join(cache, "swarm-routing/checkouts/github/main/lock.d")
-        os.makedirs(lock)
-        with open(os.path.join(lock, "pid"), "w") as f:
-            f.write(f"{dead.pid}\n")
-        t0 = time.time()
-        r = subprocess.run(
-            [W["fidelity"]],
-            env=env_for(base, cache, no_flock_path(base, "bin-stale")),
-            capture_output=True,
-            text=True,
-            timeout=120,
+        # Without flock, runs share nothing until a snapshot is finished (#125).
+        plain = no_flock_path(base, "bin-private")
+
+        def cache_dir(name):
+            """(cache, its dir of the ref main)"""
+            cache = os.path.join(base, "cache-" + name)
+            return cache, os.path.join(cache, "swarm-routing/checkouts/github/main")
+
+        def temps(ref_dir):
+            return [n for n in os.listdir(ref_dir) if n.startswith(".tmp.")]
+
+        def run(cache, **kw):
+            p = start(env_for(base, cache, plain), **kw)
+            try:
+                out, err = p.communicate(timeout=20)
+            except subprocess.TimeoutExpired:
+                os.killpg(p.pid, signal.SIGKILL)
+                out, err = p.communicate()
+            return p.returncode, out, err.strip()
+
+        # One run is stopped right before it publishes; another publishes the same
+        # commit meanwhile. The first then uses that snapshot.
+        cache, ref_dir = cache_dir("publish")
+        path, d = pause_path(base, "publish", plain, "mv", "*/.tmp.*/[0-9a-f]*[0-9a-f]")
+        slow = start(env_for(base, cache, path))
+        at = wait_for(lambda: os.path.exists(os.path.join(d, "at")))
+        rc, out, err = run(cache)
+        snap = os.path.dirname(os.path.dirname(out.split()[1])) if out else ref_dir
+        inode, before = os.stat(snap).st_ino, sorted(os.listdir(snap))
+        open(os.path.join(d, "go"), "w").close()
+        out_s, err_s = slow.communicate(timeout=60)
+        check(
+            at and rc == slow.returncode == 0 and out.startswith("B ") and out_s == out,
+            f"without flock, two runs that publish one commit both use it: {err!r} {err_s!r}",
         )
         check(
-            r.returncode == 0
-            and r.stdout.startswith("B ")
-            and "taking over the lock left by process" in r.stderr
-            and not os.path.exists(lock)
-            and time.time() - t0 < 60,
-            f"without flock, a lock left by a killed run is taken over: {r.stderr.strip()!r}",
+            (os.stat(snap).st_ino, sorted(os.listdir(snap))) == (inode, before)
+            and not temps(ref_dir),
+            f"without flock, the published snapshot is left as it was: {before} {temps(ref_dir)}",
         )
 
-        # Without flock, a lock with no pid file: taken over once untouched for
-        # over a minute (a run killed between mkdir and its pid), waited on while
-        # fresh (an owner about to write its pid).
-        cache = os.path.join(base, "cache-nopid")
-        lock = os.path.join(cache, "swarm-routing/checkouts/github/main/lock.d")
-        os.makedirs(lock)
-        old = time.time() - 600
-        os.utime(lock, (old, old))
-        nopid_path = no_flock_path(base, "bin-nopid")
-        t0 = time.time()
-        r = subprocess.run(
-            [W["fidelity"]],
-            env=env_for(base, cache, nopid_path),
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        check(
-            r.returncode == 0
-            and r.stdout.startswith("B ")
-            and "taking over a lock with no pid" in r.stderr
-            and not os.path.exists(lock)
-            and time.time() - t0 < 60,
-            f"without flock, an old lock with no pid is taken over: {r.stderr.strip()!r}",
-        )
-        os.makedirs(lock)
-        waiter = subprocess.Popen(
-            [W["fidelity"]],
-            env=env_for(base, cache, nopid_path),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            start_new_session=True,
-        )
-        time.sleep(4)
-        waiting = waiter.poll() is None and os.path.isdir(lock)
-        os.killpg(waiter.pid, signal.SIGKILL)
-        _, err = waiter.communicate(timeout=30)
-        check(
-            waiting and "taking over" not in err,
-            f"without flock, a fresh lock with no pid is waited on: {err.strip()!r}",
-        )
-        os.rmdir(lock)
-
-        # Two waiters on one abandoned lock (#125).
-        check_two_waiters(base, nopid_path, "a dead pid", dead.pid)
-        check_two_waiters(base, nopid_path, "no pid", None)
-
-        # A run killed after it took over an abandoned lock is taken over in turn.
-        cache = os.path.join(base, "cache-chain")
-        lock = abandoned_lock(cache, dead.pid)
-        path, d = pause_path(base, "chain", nopid_path, "git", "fetch")
+        # A run killed in its fetch blocks nobody; what it left goes after 7 days.
+        cache, ref_dir = cache_dir("killed")
+        path, d = pause_path(base, "killed", plain, "git", "fetch")
         p = start(env_for(base, cache, path))
         at = wait_for(lambda: os.path.exists(os.path.join(d, "at")))
         os.killpg(p.pid, signal.SIGKILL)
         p.communicate()
-        left = os.path.isdir(lock)
-        r = subprocess.run(
-            [W["fidelity"]],
-            env=env_for(base, cache, nopid_path),
-            capture_output=True,
-            text=True,
-            timeout=60,
+        left = temps(ref_dir)
+        rc, out, err = run(cache)
+        kept = temps(ref_dir)
+        old = time.time() - 9 * 86400
+        unused = os.path.join(ref_dir, "0" * 40)  # a snapshot of another commit
+        os.makedirs(unused)
+        for n in [*left, unused]:
+            os.utime(os.path.join(ref_dir, n), (old, old))
+        rc2, _, _ = run(cache)
+        check(
+            at and len(left) == 1 and rc == rc2 == 0 and out.startswith("B "),
+            f"without flock, a killed run blocks nobody: {err!r}",
         )
         check(
-            at and left and r.returncode == 0 and not os.path.exists(lock),
-            f"without flock, a lock whose second owner was killed is taken over: {r.stderr.strip()!r}",
+            kept == left and not temps(ref_dir) and os.path.isdir(unused),
+            f"without flock, a killed run's files go once 7 days old, a snapshot stays: {left} {temps(ref_dir)}",
         )
 
-        # A run stopped by a signal inside its fetch leaves no lock and no files.
-        cache = os.path.join(base, "cache-term")
-        ref_dir = os.path.join(cache, "swarm-routing/checkouts/github/main")
-        path, d = pause_path(base, "term", nopid_path, "git", "fetch")
-        p = start(env_for(base, cache, path))
-        at = wait_for(lambda: os.path.exists(os.path.join(d, "at")))
-        os.killpg(p.pid, signal.SIGTERM)
-        p.communicate(timeout=30)
+        # The lock.d of an older version of the block, dead, live or with no pid, is
+        # neither waited on nor touched.
+        dead = subprocess.Popen(["true"])
+        dead.wait()
+        for label, pid in (("dead", dead.pid), ("live", os.getpid()), ("no", None)):
+            cache, ref_dir = cache_dir("lock-" + label)
+            lock = os.path.join(ref_dir, "lock.d")
+            os.makedirs(lock)
+            if pid:
+                with open(os.path.join(lock, "pid"), "w") as f:
+                    f.write(f"{pid}\n")
+            rc, out, err = run(cache)
+            check(
+                rc == 0 and out.startswith("B ") and os.listdir(lock) == ["pid"] * bool(pid),
+                f"without flock, an older version's lock with {label} pid is ignored: {err!r}",
+            )
 
-        def left_over():
-            return [n for n in os.listdir(ref_dir) if n == "lock.d" or n.startswith(".tmp.")]
+        # A run that cannot write stops, and the next one runs.
+        def no_writes():
+            signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+            hard = resource.getrlimit(resource.RLIMIT_FSIZE)[1]
+            resource.setrlimit(resource.RLIMIT_FSIZE, (0, hard))
 
-        wait_for(lambda: not left_over(), 10)
+        cache, _ = cache_dir("full")
+        first, then = run(cache, preexec_fn=no_writes), run(cache)
         check(
-            at and p.returncode != 0 and not left_over(),
-            f"without flock, a run stopped by SIGTERM cleans up: {left_over()}",
-        )
-
-        # The lock's chain names the pid this run has now (pids are reused).
-        cache = os.path.join(base, "cache-reuse")
-        lock = abandoned_lock(cache, dead.pid)
-        ends = [subprocess.Popen(["true"]) for _ in range(2)]
-        for p in ends:
-            p.wait()
-        mine, last = (p.pid for p in ends)
-        for heir, pid in (("none", mine), (mine, last)):
-            with open(os.path.join(lock, f"heir.{heir}"), "w") as f:
-                f.write(f"{pid}\n")
-        d = os.path.join(base, "reuse")
-        os.makedirs(d)
-        with open(os.path.join(d, "sh"), "w") as f:
-            f.write(f"#!/usr/bin/env bash\necho {mine}\n")  # the block asks sh for its pid
-        os.chmod(os.path.join(d, "sh"), 0o755)
-        p = start(env_for(base, cache, d + os.pathsep + nopid_path))
-        try:
-            _, err = p.communicate(timeout=20)
-        except subprocess.TimeoutExpired:
-            os.killpg(p.pid, signal.SIGKILL)
-            _, err = p.communicate()
-        check(
-            p.returncode == 0 and not os.path.exists(lock),
-            f"without flock, an abandoned chain that names our own pid is taken over: {err.strip()!r}",
+            first[0] > 0 and then[0] == 0,
+            f"without flock, a run whose writes fail blocks nobody: {first[0]} {then[0]}",
         )
 
         # token-audit installed alone: offline falls back to the last snapshot.
@@ -525,6 +403,24 @@ def main():
             r2.returncode == 0 and r2.stdout.startswith("A ") and "could not refresh" in r2.stderr,
             f"token-audit offline uses its last snapshot and says so: {r2.stderr.strip()!r}",
         )
+        r2 = subprocess.run([ta], env={**env, "PATH": plain}, capture_output=True, text=True)
+        check(
+            r2.returncode == 0 and r2.stdout.startswith("A ") and "could not refresh" in r2.stderr,
+            f"token-audit offline without flock does the same: {r2.stderr.strip()!r}",
+        )
+        # Offline with the last snapshot gone: an error, and nothing in its place.
+        snap = os.path.dirname(os.path.dirname(r1.stdout.split()[1]))
+        for label, path in (("flock", env["PATH"]), ("no flock", plain)):
+            shutil.rmtree(snap, ignore_errors=True)
+            e = {**env, "PATH": path}
+            r4 = subprocess.run([ta], env=e, capture_output=True, text=True)
+            gone = not os.path.lexists(snap)
+            if not gone and not os.path.isdir(snap):
+                os.remove(snap)
+            check(
+                r4.returncode != 0 and gone,
+                f"{label}: offline with the last snapshot gone fails and creates no file: {gone}",
+            )
         env["XDG_CACHE_HOME"] = os.path.join(base, "cache-race")
         r3 = subprocess.run([W["fidelity"]], env=env, capture_output=True, text=True)
         check(r3.returncode != 0, "an org-tools wrapper fails when the fetch fails")

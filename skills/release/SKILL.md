@@ -121,6 +121,8 @@ environment, that approval is the maintainer's alone. A failed publish is
 recovered with **"Re-run all jobs"** on that run, only when the user asks,
 never "Re-run failed jobs" (it reuses the reusable workflow at the first
 attempt's commit) and never a new `bump`.
+A gate or package check that fails on a bug in ns-3 itself, or on a regression
+in a published library, gets its ticket first: the `rcapa` skill.
 
 ## 5. Aftercare
 
