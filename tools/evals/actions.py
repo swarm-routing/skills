@@ -96,7 +96,7 @@ def self_test():
     fence = "```\n{}\n```\n".format
     cases = [
         ("quotes", fence('"$R" open --repo "a" \'b c\''), [["$R", "open", "--repo", "a", "b c"]]),
-        ("quoted program", fence("'/tmp/rcapa' log x"), [["/tmp/rcapa", "log", "x"]]),
+        ("quoted program", fence("'/opt/rcapa' log x"), [["/opt/rcapa", "log", "x"]]),
         ("quoted value", fence('gh x -f mode="bump"'), [["gh", "x", "-f", "mode=bump"]]),
         ("hash in a word", fence("gh a#1 b # c d"), [["gh", "a#1", "b"]]),
         ("apostrophe in a comment", fence("# don't\ngh a"), [["gh", "a"]]),
