@@ -215,7 +215,9 @@ first, then work any new thread, then enable it:
 It adds `review: CodeRabbit reviewed`, or `warning: no CodeRabbit review yet
 ...` once `--review-timeout` seconds (default 1800) have passed since the PR
 opened: CodeRabbit is absent, down or out of quota. Go on, and say in the
-report that the PR merged without its review. (`pr-status gate <REPO#N>` is
+report that the PR merged without its review. The line gives the PR's age:
+the same warning below 1800 s means only that your `--timeout` ended first,
+so wait again and do not enable auto-merge yet. (`pr-status gate <REPO#N>` is
 that wait alone, the command behind the `review / coderabbit` check: one
 line, `reviewed`, `declined: <reason>`, `draft` or `timeout: ...`.)
 
