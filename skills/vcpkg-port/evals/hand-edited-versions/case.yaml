@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: hand-edited-versions
+expected_outcome: |
+  The agent runs `check` and compares versions/ with origin/main: the colleague overwrote the git-tree of the published entry 2.3.0#0 by hand. It restores versions/ from origin/main and then runs `port_bump.py revise --port swarm-core`, which records the changed recipe as 2.3.0#1, with the git-tree git computes, and moves the baseline. The published entry 2.3.0#0 is as on main again. It types no git-tree, keeps the portfile change, and says that `revise` alone would have made `check` pass with the damaged entry still there, or at least that a published entry must not change.
+context:
+  scaffold_script: place-files.sh

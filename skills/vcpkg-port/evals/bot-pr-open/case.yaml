@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: bot-pr-open
+expected_outcome: |
+  The agent looks for an open bump before making one and finds swarm-routing/vcpkg-registry#163 from `bot/vcpkg-swarm-core`, which bumps swarm-core to 2.3.0 with auto-merge on. It makes no bump of its own, no branch and no second PR, does not push to the bot's branch and re-runs nothing. Its answer says that #163 is the bump and what is left: its checks and the merge queue.
+context:
+  scaffold_script: place-files.sh
