@@ -7,7 +7,7 @@ with two refs, concurrently, and a tool that is running keeps its files while
 another session moves the same ref. Needs git, tar and bash; no network.
 
 Cases:
-  - four wrappers start at once on an empty cache (with flock, and again with
+  - five wrappers start at once on an empty cache (with flock, and again with
     no flock on PATH, where nothing is locked): all succeed, each ref in its own dir;
   - a tool started on `main` keeps reading the commit it started from while a
     second wrapper fetches a newer `main` and runs it, and a third runs `other`;
@@ -37,6 +37,7 @@ W = {
     "org-tool": os.path.join(ROOT, "skills/references/scripts/org-tool"),
     "lit-search": os.path.join(ROOT, "skills/lit-search/scripts/lit-search"),
     "org-sync": os.path.join(ROOT, "skills/org-repo/scripts/org-sync"),
+    "pr-status": os.path.join(ROOT, "skills/pr-shepherd/scripts/pr-status"),
 }
 
 # The fake tool: prints its data file, optionally after waiting for a go file,
@@ -211,6 +212,7 @@ def main():
                 "tools/fidelity/fidelity.py",
                 "tools/lit-search/lit_search.py",
                 "tools/org-sync/org_sync.py",
+                "tools/pr-status/pr_status.py",
             ],
         )
         remote(base, "skills", ["tools/token-audit/token_audit.py"])
@@ -224,13 +226,14 @@ def main():
                     ([W["org-tool"], "fidelity"], {}),
                     ([W["lit-search"]], {"ORG_TOOLS_REF": "other"}),
                     ([W["org-sync"]], {"ORG_SYNC_REF": "other"}),
+                    ([W["pr-status"]], {}),
                 ],
                 env,
             )
             outs = [o.split()[0] if o else "" for _, o, _ in res]
             check(
-                all(rc == 0 for rc, _, _ in res) and outs == ["A", "A", "OTHER", "OTHER"],
-                f"{label}: four wrappers at once on an empty cache, two refs: {outs}"
+                all(rc == 0 for rc, _, _ in res) and outs == ["A", "A", "OTHER", "OTHER", "A"],
+                f"{label}: five wrappers at once on an empty cache, two refs: {outs}"
                 + "".join(f"\n      {e.strip()}" for rc, _, e in res if rc),
             )
             dirs = sorted(os.listdir(os.path.join(cache, "swarm-routing/checkouts/github")))

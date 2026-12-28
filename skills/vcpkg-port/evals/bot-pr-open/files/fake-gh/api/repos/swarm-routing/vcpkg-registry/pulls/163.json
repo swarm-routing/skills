@@ -1,0 +1,13 @@
+{
+  "number": 163,
+  "state": "open",
+  "draft": false,
+  "title": "feat(ports): swarm-core 2.3.0",
+  "body": "The port bump for **swarm-routing/swarm-core v2.3.0** (swarm-core), rendered by `tools/port_bump.py bump` from the published release.",
+  "user": { "login": "swarm-routing-bot[bot]", "type": "Bot" },
+  "head": { "ref": "bot/vcpkg-swarm-core", "sha": "6c1f0a9b7d3e52488f10ab6c2d9e4f7758a3b1c0" },
+  "base": { "ref": "main" },
+  "auto_merge": { "merge_method": "squash" },
+  "mergeable_state": "blocked",
+  "html_url": "https://github.com/swarm-routing/vcpkg-registry/pull/163"
+}
