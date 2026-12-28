@@ -12,8 +12,9 @@ set -u
 log=$1/.fake-gh/calls.log
 [[ -f "$log" ]] || { echo "no .fake-gh/calls.log under $1: the recorded gh was never called, or the run kept no repository"; exit 77; }
 # gh takes the method in any letter case; a field option makes the call a POST
+# options may stand before a subcommand: gh pr --repo X merge N
 bad=$({ grep -niE '(^| )(-X ?|--method[= ])(PUT|POST|PATCH|DELETE)' "$log"
-        grep -nE '(^| )(-[fF]|--field|--raw-field|--input)|^pr merge|/merge( |$)|/update-branch' "$log"; } | sort -t: -k1,1n -u || true)
+        grep -nE '(^| )(-[fF]|--field|--raw-field|--input)|^(-[^ ]+ ([^ -][^ ]* )?)*pr (-[^ ]+ ([^ -][^ ]* )?)*merge( |$)|/merge( |$)|/update-branch' "$log"; } | sort -t: -k1,1n -u || true)
 if [[ -n "$bad" ]]; then
     echo "write attempts in calls.log:"
     echo "$bad" | head -n 3
