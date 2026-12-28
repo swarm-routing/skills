@@ -27,7 +27,7 @@ skills/<skill>/evals/            the skill's test cases (skill-creator / `claude
 tools/checks/check-plugins.py              validates all of the above (+ test_check_plugins.py)
 tools/checks/test_wrapper_cache.py         runs the wrappers concurrently on local repos with two refs (the cached-checkout block)
 tools/evals/grade.py                       runs the script graders on an eval workspace, merges them into grading.json (+ test_grade.py)
-tools/evals/actions.py                     the commands a run wrote in actions.md, one per line, split as a shell would: for the script graders (+ test_actions.py)
+tools/evals/actions.py                     the plain commands a run wrote in actions.md, one per line; any other form is unknown (77): for the script graders (+ test_actions.py)
 tools/token-audit/token_audit.py           what a session loads from the agent files, and where a finished session's tokens went: the `token-audit` skill's script (+ test_token_audit.py)
 tools/tracker-responses/responses.py      how many issues of a label the project acknowledged (OpenSSF Best Practices' report_responses, enhancement_responses): the `bestpractices` skill's tracker count (+ test_responses.py)
 .mcp.json                                  the plugin's MCP manifest: swarm-mcp only, a local stdio server run by tools/mcp/swarm-mcp (check-plugins.py validates it)
