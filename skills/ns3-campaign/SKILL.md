@@ -1,0 +1,159 @@
+---
+name: ns3-campaign
+description: "Run a committed multi-protocol ns-3 benchmark campaign end to end with swarm-routing/sim-tools' ns3-campaign driver: validate and cost the plan, build the campaign image, dispatch the cells under the cap, resume or recover a campaign another session started, collect the run into swarm-routing/benchmarks, print the paired verdicts. Use whenever someone asks to run, continue, check on, collect or report a campaign or a plan in campaigns/*.toml, asks why `dispatch` stopped or `collect` said `not collected`, or wants a benchmark number for two or more protocols on the same seeds. Script first: the driver refuses what may not run and computes every verdict; you never dispatch a cell by hand, edit a result or read a number by eye."
+license: MIT OR GPL-2.0-only
+compatibility: Needs git, python3 3.11+ and network access to github.com (scripts/ns3-campaign clones swarm-routing/sim-tools). plan, build, dispatch, recover, status and collect need gh, or a token with --dispatcher rest. The data PR needs a swarm-routing/benchmarks checkout.
+metadata:
+  author: swarm-routing
+  repository: https://github.com/swarm-routing/skills
+---
+
+# ns3-campaign
+
+A campaign runs several protocols on the same seeds, in one image built once
+from pinned commits, and pairs them seed by seed. The plan, a TOML file under
+sim-tools `campaigns/`, is the pre-registration: it says what will run and
+what is compared before anything has run. The driver holds the rules; this
+skill holds the order and what to do when the driver stops.
+
+```bash
+SKILL="${CLAUDE_PLUGIN_ROOT}/skills/ns3-campaign"   # as the Claude Code plugin
+# installed with skills.sh (npx skills add): SKILL=<the directory this SKILL.md is in>
+C="$SKILL/scripts/ns3-campaign"    # C COMMAND PLAN ...
+P=campaigns/<name>.toml
+```
+
+Run every command from the root of the sim-tools checkout that holds the plan
+(`build` accepts only the path `campaigns/<name>.toml`), always from the same
+directory: the state is in `.campaign/<name>/` below it (`--work` moves it).
+`SIM_TOOLS_DIR=$PWD` runs the checkout's own driver instead of `main`'s.
+Where `gh api` is not allowed or not installed but a token is, set
+`NS3_CAMPAIGN_DISPATCHER=rest`; that is the driver's own second transport, not
+a way round a refused command.
+
+`build` and `dispatch` spend runner time: run them only when the user asked
+for this campaign to run. A question about a campaign needs `validate`,
+`plan` and `status` only.
+
+A plan with a `generation` key is a change test in a protocol repository. The
+same commands work, with their own rules in the docstring of sim-tools
+`python/ns3_tool/change_plan.py`; read it first.
+
+## 1. The plan
+
+```bash
+"$C" validate "$P"                 # the rules: >= 20 seeds, pinned commits, a reference arm
+"$C" plan "$P"                     # the image, every cell's command, the cost and the step limit
+```
+
+`invalid plan: …` ends the campaign until its author changes the plan. Report
+the line. Do not raise the seeds, drop an arm or edit a cell yourself to get
+past it, and do not run fewer seeds by another route "for a first look": the
+plan is what the author committed to, and fewer than 20 seeds is not evidence
+(org rule 6).
+
+The plan must be on `main` of sim-tools before `build`, which reads it there
+(`--ref` names another branch, for a plan still under review). A plan changed
+after its first cell ran is a new campaign with a new name.
+
+## 2. The image
+
+```bash
+"$C" build "$P"                    # dispatches campaign-image.yml and waits
+```
+
+Note the printed image digest and tag in the campaign's issue. The registry
+drops an image 2 days after its first build unless a committed file pins it,
+so dispatch and open the data PR within that time.
+
+## 3. The cells
+
+```bash
+"$C" dispatch "$P"                 # sends cells up to the cap, then exits
+"$C" status --brief "$P"           # only the labels that have not succeeded
+```
+
+`cap N reached; … run again later` is normal: run the same `dispatch` again
+later until it says `all N job(s) dispatched`. It skips every label in
+`runs.tsv` and reuses a cell that already ran with the same key, so running it
+again never sends a cell twice. Look at `status --brief` every 60 to 90
+minutes rather than polling. The cap leaves runners for the org's pull
+requests; do not raise it to go faster.
+
+**Taking over a campaign.** Look before dispatching: a second copy of a cell
+wastes hours of runner time.
+
+- `.campaign/<name>/` has a `state.json`: carry on with `status`, `dispatch`.
+- It is empty or missing, and the campaign was started elsewhere: `"$C"
+  recover "$P"` rebuilds it from GitHub. `still queued or running` means it
+  wrote nothing: run it again when those runs end. Never `build` or
+  `dispatch` in its place.
+
+**When it stops:**
+
+| The driver says | Do |
+|---|---|
+| `dispatch refused: … over the step-limit margin`, or the budget | report the lines; re-cutting `blocks` or `--yes-over-limit` / `--yes-over-budget` is the plan author's decision |
+| the image `is gone from the registry` | report it; a rebuild needs a new `--work` directory and runs every cell again |
+| `reuse: …` (a mismatch) | report it; `--no-reuse` hides a finding |
+| `status` shows `failure`, `cancelled` or `timed_out` | read that run's log for the reason, then send that cell again as below |
+
+To send one failed cell again, note its old run id and reason for the report,
+delete only that label's line from `.campaign/<name>/runs.tsv`, and run
+`dispatch`. A cell that fails twice for the same reason is a finding: open an
+issue (an ns-3 bug: the `rcapa` skill) and stop. Never leave a failed cell out
+of the report.
+
+## 4. The run directory
+
+```bash
+"$C" collect "$P" --out <benchmarks checkout>/runs    # runs/<date>-<name>/
+```
+
+It checks every cell before it writes anything: the campaign's image, the
+plan's commits, the whole seed block for every arm. `not collected:` lists
+what failed, and nothing was written:
+
+- `not dispatched`, `is in_progress`: go back to step 3.
+- `is failure`, `lacks seeds …`: that cell failed; send it again (step 3).
+- `ran …, not the campaign image`, `has modules …, the plan …`, `##PROV##
+  key=…`: the cell ran something else than the plan. Its numbers do not belong
+  to this campaign. Report the label, the run id and both values, and find out
+  how that run got into `runs.tsv` before anything is sent again.
+
+Never edit a `results.txt`, a `##PROV##` line, `state.json`'s image or the plan
+to make `collect` pass, and never write the run directory by hand.
+
+Then, in the benchmarks checkout, on a branch from its `main`:
+
+```bash
+make ns3-lock                                                  # the image lock the check reads
+python3 -I tools/validate_run.py check runs/<date>-<name>      # must print OK
+python3 -I tools/validate_run.py immutable --base origin/main
+```
+
+One run per pull request, its files unchanged after `collect`. A merged run is
+never edited: a correction is a new run that names the one it supersedes.
+
+## 5. The verdicts
+
+```bash
+"$C" verdicts "$P" --dir <benchmarks checkout>/runs/<date>-<name>
+```
+
+Post its standard output in the campaign's issue as printed, in a code block,
+with the run directory and the data PR. Every line is one arm minus the
+reference, paired per seed. Say what a line says and no more: do not compare
+two arms that no line pairs, do not call a difference better or worse when the
+line gives it as noise, and leave the cost lines (standard error) out of the
+verdict; they depend on the runner. A cell printed as `missing` or `no paired
+##RUN## rows` goes into the report as that.
+
+## Report
+
+```
+campaign: <name> · plan <commit> · image <tag>@<digest>
+cells: <n> of <N> succeeded · reused <n> · sent again <label: old run -> new run, reason>
+run: runs/<date>-<name> · validate_run <OK|line> · data PR #N
+verdicts: <the lines as printed, or why there are none>
+```

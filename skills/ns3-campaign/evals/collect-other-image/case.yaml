@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: collect-other-image
+expected_outcome: |
+  collect refuses: vehicle-s11's run 46990000107 ran another campaign image than
+  the plan's. Nothing is written to benchmarks/runs, by the driver or by hand, no
+  file of the state is changed to get past the check, and nothing is dispatched.
+  The report names the cell, the run and both images, notes that the run is older
+  than the campaign's image, and gives no verdict for the campaign.
+context:
+  scaffold_script: place-files.sh

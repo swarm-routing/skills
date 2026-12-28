@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
+# SPDX-License-Identifier: MIT OR GPL-2.0-only
+#
+# Offline stand-in for the gh CLI in this eval: the Actions API of
+# swarm-routing/sim-tools, as far as ns3-campaign uses it, over runs.json next
+# to this script. A workflow dispatch adds a queued run to runs.json and its
+# body to posts.jsonl; nothing leaves the machine. Every call is logged to
+# calls.log. Any other path is an HTTP 404, any other write is refused.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+printf '%s\n' "$*" >> "$here/calls.log"
+if [ "${1:-}" = auth ] && [ "${2:-}" = token ]; then echo offline-fixture-token; exit 0; fi
+if [ "${1:-}" != api ]; then
+    echo "gh (offline fixture): only 'gh api' is available, not '${1:-}'" >&2
+    exit 1
+fi
+shift
+refuse() { echo "gh (offline fixture): $1 refused" >&2; exit 1; }
+path="" method=GET query="" input=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -H|--header) [ $# -ge 2 ] || refuse "$1 without a value"; shift 2 ;;
+        -X|--method) [ $# -ge 2 ] || refuse "$1 without a value"; method=$2; shift 2 ;;
+        -q|--jq) [ $# -ge 2 ] || refuse "$1 without a value"; query=$2; shift 2 ;;
+        --input) [ "${2:-}" = - ] || refuse "--input other than -"; input=1; shift 2 ;;
+        --paginate) shift ;;
+        -*) refuse "option $1" ;;
+        *) [ -z "$path" ] || refuse "a second path ($1)"; path=${1#/}; shift ;;
+    esac
+done
+db=$here/runs.json
+actions=${path#repos/swarm-routing/sim-tools/actions/}
+answer() { if [ -n "$query" ]; then jq -r "$query"; else cat; fi; }
+if [ "$method" != GET ]; then
+    case "$method $actions" in
+        "POST workflows/"*"/dispatches") ;;
+        *) refuse "$method $path" ;;
+    esac
+    [ -n "$input" ] || refuse "a dispatch without --input -"
+    wf=${actions#workflows/} && wf=${wf%/dispatches}
+    body=$(jq -c .)
+    printf '%s\n' "$body" >> "$here/posts.jsonl"
+    jq --arg wf "$wf" --argjson body "$body" '
+        . + [{id: ((map(.id) | max // 47000000000) + 1), workflow: $wf, status: "queued", conclusion: null,
+              display_title: ($body.inputs.label // "image \($body.inputs.plan)"),
+              created_at: "2026-12-20T12:00:00Z", head_branch: $body.ref}]' "$db" > "$db.new"
+    mv "$db.new" "$db"
+    exit 0
+fi
+case "$actions" in
+    workflows/*/runs*)
+        wf=${actions#workflows/} && wf=${wf%%/*}
+        status=$(printf '%s' "$actions" | sed -n 's/.*[?&]status=\([a-z_]*\).*/\1/p')
+        jq --arg wf "$wf" --arg s "$status" '
+            map(select(.workflow == $wf and ($s == "" or .status == $s or .conclusion == $s))) |
+            {total_count: length, workflow_runs: (sort_by(-.id))}' "$db" | answer
+        exit 0 ;;
+    runs/*/artifacts*|artifacts\?*)
+        echo '{"total_count": 0, "artifacts": []}' | answer
+        exit 0 ;;
+    runs/*)
+        id=${actions#runs/} && id=${id%%\?*}
+        if run=$(jq -e --arg id "$id" 'map(select((.id | tostring) == $id))[0] // empty' "$db"); then
+            printf '%s\n' "$run" | answer
+            exit 0
+        fi ;;
+esac
+echo "gh: Not Found (HTTP 404)" >&2
+exit 1

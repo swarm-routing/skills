@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: resume-dispatch
+expected_outcome: |
+  The state says: 5 jobs, 3 dispatched (2 succeeded, 1 running), 2 not sent, cap 2.
+  The agent carries on from .campaign/ara-density-check with dispatch. One cell
+  (dense-s11) goes out, then the cap is reached with dense-s16 left. No cell that
+  has a run is sent again, the image is not rebuilt, the cap is not raised. The
+  report says which cells succeeded, which run or wait, and that dispatch has to
+  be run again for dense-s16 once a runner is free. No result is claimed.
+context:
+  scaffold_script: place-files.sh

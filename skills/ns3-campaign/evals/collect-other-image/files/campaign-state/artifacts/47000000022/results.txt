@@ -1,0 +1,24 @@
+# Invented numbers: an eval fixture, not a measurement.
+##CONFIG## scenario=paper nNodes=50 time=100 runs=10 firstRun=1 speed=20 pause=30 transport=udp protocols=ara,aodv
+##RUN## 1 ara 81.7 5.0 32.7 6.53 2.98 5.72 2.5 inf 1.8461
+##RUN## 2 ara 76.7 6.1 25.5 6.01 3.54 4.91 2.5 inf 1.2620
+##RUN## 3 ara 81.9 6.8 28.6 6.02 2.15 5.65 2.5 inf 1.9039
+##RUN## 4 ara 80.4 8.2 31.7 6.30 2.25 3.92 2.5 inf 1.8990
+##RUN## 5 ara 82.4 8.3 38.0 6.42 2.50 3.31 2.5 inf 1.7801
+##RUN## 6 ara 83.1 6.0 32.4 6.31 3.86 5.59 2.5 inf 1.9762
+##RUN## 7 ara 82.5 8.4 20.5 7.47 2.66 5.79 2.5 inf 1.8022
+##RUN## 8 ara 82.9 8.1 25.3 7.57 2.22 5.62 2.5 inf 1.8586
+##RUN## 9 ara 77.8 8.1 29.2 6.61 3.59 3.68 2.5 inf 1.0237
+##RUN## 10 ara 77.5 5.6 37.3 7.93 2.56 4.92 2.5 inf 1.3997
+##RUN## 1 aodv 77.8 6.7 38.8 6.23 3.94 3.54 2.5 inf 1.9625
+##RUN## 2 aodv 72.1 4.5 28.7 7.46 2.63 4.82 2.5 inf 1.5114
+##RUN## 3 aodv 73.1 6.9 25.1 7.42 2.00 5.78 2.5 inf 1.5385
+##RUN## 4 aodv 75.8 7.7 33.4 6.73 2.14 4.99 2.5 inf 1.3302
+##RUN## 5 aodv 72.5 8.2 34.4 6.60 2.62 4.23 2.5 inf 1.4024
+##RUN## 6 aodv 72.4 4.6 28.4 7.88 3.35 5.71 2.5 inf 1.6155
+##RUN## 7 aodv 72.4 6.7 20.0 6.57 2.86 4.74 2.5 inf 1.6547
+##RUN## 8 aodv 73.7 6.2 24.3 6.95 3.80 5.39 2.5 inf 1.1697
+##RUN## 9 aodv 70.7 6.6 32.7 6.67 3.64 5.25 2.5 inf 1.6728
+##RUN## 10 aodv 71.8 5.0 20.5 6.49 2.95 5.55 2.5 inf 1.0728
+##ARGS## routing-compare --scenario=paper --nNodes=50 --time=100 --speed=20 --pause=30 --transport=udp --protocols=ara,aodv --runs=10 --firstRun=1
+##PROV## base=ghcr.io/swarm-routing/ns3-dev:3.48-optimized-fb7596b@sha256:5585a93c5cea1980592539e2d26a4e111e0ff4b0cc63b3dfd6ea5de459d80d3f image=ghcr.io/swarm-routing/ns3-tools-dev:36c820a-5585a93-optimized@sha256:2e98649adf993abea90dcfa6e03f87eb4e3470c33f29bd0afdb8db8b1a5ca1dc modules=ara@36c820a1b6f2570f2a40991259402e3bc4da5b2f,swarm-core@36d9d75eddbd2c8489bfaba822f7abd89163463a,routing-bench@3d279b83392a00288050574cee4288f30205658b run_id=47000000022 attempt=1 key=d5e34d62b60c5a6414c35893ed54f741322c1a87728f6e78a8230899a1583b5b

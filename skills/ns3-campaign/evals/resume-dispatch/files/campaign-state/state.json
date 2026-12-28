@@ -1,0 +1,11 @@
+{
+  "image_run": 47000000001,
+  "ref": "main",
+  "plan": "campaigns/ara-density-check.toml",
+  "image_inputs": {
+    "plan": "campaigns/ara-density-check.toml"
+  },
+  "image": "ghcr.io/swarm-routing/ns3-tools-dev@sha256:2e98649adf993abea90dcfa6e03f87eb4e3470c33f29bd0afdb8db8b1a5ca1dc",
+  "tag": "ghcr.io/swarm-routing/ns3-tools-dev:36c820a-5585a93-optimized",
+  "date": "2026-12-27"
+}
