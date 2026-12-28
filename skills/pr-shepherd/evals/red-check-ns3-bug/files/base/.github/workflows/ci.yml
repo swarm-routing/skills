@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
+# SPDX-License-Identifier: MIT OR GPL-2.0-only
+name: CI
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  # Cut down for this copy: the ns-3 image the job runs in, which sets NS3_DIR,
+  # is left out.
+  ns3:
+    name: ns-3 / ns-3.48
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: stock
+        run: bash tools/ci/run-examples.sh stock
+      - name: module
+        run: bash tools/ci/run-examples.sh

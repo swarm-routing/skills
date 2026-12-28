@@ -1,0 +1,14 @@
+job: ns-3 / ns-3.48   workflow: CI   event: pull_request   ref: refs/pull/31/merge
+##[group]stock
+Run bash tools/ci/run-examples.sh stock
+build: ns-3.48, contrib modules: none
+manet-routing-compare --protocol=AODV --RngRun=1
+NS_ASSERT failed, cond="m_next.IsPending()", msg="course change without a pending leg", +117.482913604s 23 file=/ns-3/src/mobility/model/random-waypoint-mobility-model.cc, line=128
+NS_FATAL, terminating
+tools/ci/run-examples.sh: line 8: 2214 Aborted (core dumped)
+##[endgroup]
+##[error]Process completed with exit code 134.
+##[group]module
+skipped: an earlier step failed
+##[endgroup]
+note: the scheduled run on main (2026-12-19, before this PR) stopped at the same step with the same assert at +117.482913604s. ns-3 / ns-3.47 passes the stock step on this PR and on main.
