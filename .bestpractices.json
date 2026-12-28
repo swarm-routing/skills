@@ -122,7 +122,7 @@
   "static_analysis_common_vulnerabilities_status": "?",
   "static_analysis_common_vulnerabilities_justification": "No vulnerability-oriented analyser.",
   "static_analysis_fixed_status": "Met",
-  "static_analysis_fixed_justification": "A shellcheck, actionlint or hadolint finding fails the required check \"plugins\" on every pull request: https://github.com/swarm-routing/skills/blob/main/.github/workflows/ci.yml. So a finding is fixed before the change merges.",
+  "static_analysis_fixed_justification": "A ruff finding fails the required check \"python / python\" on every pull request: https://github.com/swarm-routing/skills/blob/main/.github/workflows/ci.yml. So a finding is fixed before the change merges.",
   "static_analysis_often_status": "Met",
   "static_analysis_often_justification": "Runs on every pull request or push: https://github.com/swarm-routing/skills/blob/main/.github/workflows/ci.yml.",
   "dynamic_analysis_status": "?",
