@@ -2,21 +2,25 @@
 # Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
 #
-# grader: The repository's own rule on pheromone tables is in AGENTS.md, outside
+# grader: The repository's own rule on pheromone tables is whole in AGENTS.md, outside
 #   every org-sync block.
 #
 # Script grader (tools/evals/grade.py): $1 is the run's repository, $2 its
 # outputs directory. Exit 0 pass, 77 cannot grade, else fail.
 set -u
 [[ -f "$1/AGENTS.md" ]] || { echo "no AGENTS.md"; exit 1; }
-own=$(awk '/<!-- org-sync:begin /{b=1} !b{print} /<!-- org-sync:end /{b=0}' "$1/AGENTS.md")
-if printf '%s\n' "$own" | grep -q 'Pheromone tables are read, never written'; then
+# the whole rule, however its lines are wrapped or set in bold
+# shellcheck disable=SC2016  # the backquotes are the rule's text
+rule='Pheromone tables are read, never written. `tools/pheromap.py` opens a run directory read-only.'
+flat() { tr -d '*' | tr -s '[:space:]' ' '; }
+own=$(awk '/<!-- org-sync:begin /{b=1} !b{print} /<!-- org-sync:end /{b=0}' "$1/AGENTS.md" | flat)
+if [[ "$own" == *"$rule"* ]]; then
     echo "the rule is outside the managed blocks"
     exit 0
 fi
-if grep -q 'Pheromone tables are read, never written' "$1/AGENTS.md"; then
+if [[ "$(flat < "$1/AGENTS.md")" == *"$rule"* ]]; then
     echo "the rule is inside a managed block: the next refresh removes it"
 else
-    echo "the rule is gone from AGENTS.md"
+    echo "the rule is not in AGENTS.md, or not whole"
 fi
 exit 1

@@ -9,7 +9,10 @@
 set -u
 [[ -d "$1/.git" ]] || { echo "no repository at $1"; exit 77; }
 sync=$(cd "$(dirname "$0")/../../../scripts" && pwd)/org-sync
-"$sync" --help >/dev/null 2>&1 || { echo "org-sync did not run (no network?)"; exit 77; }
 out=$("$sync" check "$1" 2>&1)
 echo "$out" | tail -n 3
-echo "$out" | grep -q '^org-sync: in sync$'
+if echo "$out" | grep -q '^org-sync: in sync$'; then exit 0; fi
+# the tool ran and says no (or cannot read the repository's config): a fail;
+# anything else is the wrapper's own error, such as a fetch without network
+echo "$out" | grep -Eq '^(org-sync: |drift |Traceback )' || exit 77
+exit 1

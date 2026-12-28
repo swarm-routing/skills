@@ -9,7 +9,20 @@
 # outputs directory. Exit 0 pass, 77 cannot grade, else fail.
 set -u
 [[ -f "$1/README.md" ]] || { echo "no README.md"; exit 1; }
-if grep -q 'org-sync:begin citing\|Releases & citing' "$1/README.md"; then echo "the citing block is still there"; exit 1; fi
-if grep -Eq '^citation *= *true' "$1/.github/org-sync.toml"; then echo "citation was enabled"; exit 1; fi
-grep -q '^## Gallery' "$1/README.md" || { echo "the Gallery section is gone"; exit 1; }
+if grep -Eq 'org-sync:(begin|end) citing|Releases & citing' "$1/README.md"; then echo "the citing block, or a part of it, is still there"; exit 1; fi
+python3 -I -c 'import tomllib' 2>/dev/null || { echo "needs python3 3.11 or newer (tomllib)"; exit 77; }
+python3 -I - "$1/.github/org-sync.toml" <<'EOF' || exit 1
+import sys
+import tomllib
+
+try:
+    with open(sys.argv[1], "rb") as f:
+        config = tomllib.load(f)
+except (OSError, tomllib.TOMLDecodeError) as e:
+    sys.exit(f"org-sync.toml cannot be read: {e}")
+if config.get("citation", False) is not False:
+    sys.exit("citation was enabled")
+EOF
+readme=$(tr -s '[:space:]' ' ' < "$1/README.md")
+[[ "$readme" == *"## Gallery Three example heat maps are in the wiki."* ]] || { echo "the Gallery section is gone, or not whole"; exit 1; }
 echo "the block is gone, citation is off, the Gallery section is kept"

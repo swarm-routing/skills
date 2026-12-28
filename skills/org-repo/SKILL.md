@@ -37,7 +37,7 @@ summary says what changed, and `conflicts` and the lines `apply` removed
 ```bash
 scripts/org-sync plan --json .   # {"unchanged":N,"changes":[{item,status,lines,detail}]}
 scripts/org-sync apply .          # one line per written item; conflicts listed, not written
-git diff -U0 | grep '^-'          # what apply removed: a line of the repository's own goes back
+git diff -U3                      # what apply removed (`-`): a line of the repository's own goes back
 scripts/org-sync conflicts .      # only when apply listed a conflict: the hunks, 3 lines of context
 scripts/org-sync check .          # must print "org-sync: in sync"
 ```
