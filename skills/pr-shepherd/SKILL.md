@@ -145,6 +145,8 @@ Run the repository's own checks locally (AGENTS.md Build & verify, usually
 `wait` exits 2 if checks are still pending at the timeout. Read the `failed=`
 names. A failure your change caused goes back to step 2. A failure on `main`
 too, or an infrastructure flake, is reported to the user, not worked around.
+A failure that is a bug in ns-3 itself, or a regression in a published
+library, gets its ticket first, before more investigation: the `rcapa` skill.
 A new review round may add threads: start again from step 1.
 
 **Checks that stay `queued`** can wait behind runs nobody needs any more: the
@@ -331,25 +333,15 @@ PRs in the other repositories (titles ending `(org-bot)`). Wait for them with
 `list`, then shepherd them the same way. Where a repository has a merge
 queue, org-bot enables auto-merge on its own PR.
 
-The same holds after a swarm-core release: every protocol repository's
-`swarm-core / pin` goes red until org-bot's lock bump
-(`org-bot/swarm-core-pin`, `chore(core): bump the swarm-core pin (org-bot)`)
-merges there, and every other PR in that repository waits on it. Land that
-PR first; `release_check.py after` (the `release` skill) lists the consumers
-that still lock the old tag and their bump PRs.
-
-**Two org-bot PRs that block each other** (swarm-routing/.github#429). A pin
-or lock bump red on `check / org-sync` (the templates moved) next to a
-template refresh red on `swarm-core / pin` (swarm-core moved) can never
-merge: each needs the change the other carries, both checks are required,
-and every other PR in the repository waits. Never push the missing half
-onto either bot branch (`org-bot/*`, `bot/*`; the permission system refuses
-it, and it is not yours), and never ask to loosen either check. Report the
-pair to the user with both PR numbers. If they ask for the fix, it is one
-PR of your own from `main` (`claude/<topic>`) that carries both halves: the
-bump as `check-swarm-core-pin.py --bump` writes it and the refresh as
-`org_sync.py apply .` writes it, nothing typed. Once it merges, org-bot's
-two PRs are obsolete: say so on each and leave closing them to the user.
+After a swarm-core release, `swarm-core / pin` warns of the stale pin on
+every protocol repository's PRs but does not hold them; it is red on a PR only
+when that PR's own pin files disagree (swarm-routing/.github#586). org-bot's
+lock bump (`org-bot/swarm-core-pin`, `chore(core): bump the swarm-core pin
+(org-bot)`) and its template refresh are separate PRs, and neither blocks the
+other (swarm-routing/.github#1119): land each on its own checks. Never push
+onto a bot branch (`org-bot/*`, `bot/*`); report a red one to the user.
+`release_check.py after` (the `release` skill) lists the consumers that still
+lock the old tag and their bump PRs.
 
 **A release bump PR** (`chore(release): bump version A to B`, from
 `bot/release`) merges like any PR, and its merge publishes the release. If
