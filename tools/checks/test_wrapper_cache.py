@@ -18,6 +18,10 @@ Cases:
   - without flock, a lock with no pid file (a run killed between mkdir and
     writing its pid) is taken over once untouched for over a minute, and a
     fresh one is waited on (#192);
+  - without flock, two waiters on one abandoned lock (a dead pid, or no pid): the
+    one stopped between its checks and its takeover never touches the lock the
+    other took meanwhile, and waits for it (#125);
+  - without flock, a run killed after taking over a lock is taken over in turn;
   - token-audit installed alone (skills.sh layout) falls back to its last
     snapshot when the fetch fails; an org-tools wrapper fails instead.
 """
@@ -117,10 +121,10 @@ def run_all(cmds, env):
 
 
 def no_flock_path(base, name="bin-noflock"):
-    """A PATH with every command the wrappers use, and no flock."""
-    d = os.path.join(base, name)
-    os.makedirs(d)
-    for cmd in (
+    """A PATH with every command the wrappers use, and no flock: one directory of
+    links per PATH directory, in PATH's order, so a wrapper script in front of a
+    command (a session's guard around rm) still finds the real one after itself."""
+    cmds = (
         "git",
         "tar",
         "mktemp",
@@ -138,15 +142,123 @@ def no_flock_path(base, name="bin-noflock"):
         "rm",
         "rmdir",
         "mv",
+        "ln",
         "dirname",
         "python3",
         "bash",
         "env",
-    ):
-        src = shutil.which(cmd)
-        assert src, cmd
-        os.symlink(src, os.path.join(d, cmd))
-    return d
+    )
+    dirs = []
+    for i, src in enumerate(os.environ["PATH"].split(os.pathsep)):
+        found = [c for c in cmds if src and shutil.which(c, path=src)]
+        if found:
+            dirs.append(os.path.join(base, name, str(i)))
+            os.makedirs(dirs[-1])
+            for cmd in found:
+                os.symlink(os.path.join(src, cmd), os.path.join(dirs[-1], cmd))
+    path = os.pathsep.join(dirs)
+    for cmd in cmds:
+        assert shutil.which(cmd, path=path), cmd
+    return path
+
+
+def pause_path(base, name, path, cmd, pattern):
+    """PATH with a `cmd` in front that, the first time an argument matches the
+    shell pattern, creates <dir>/at and waits for <dir>/go, then runs the real
+    one: it stops a wrapper at a chosen step. Returns (PATH, dir)."""
+    d = os.path.join(base, name)
+    os.makedirs(d, exist_ok=True)
+    shim = os.path.join(d, cmd)
+    with open(shim, "w") as f:
+        f.write(f"""#!/usr/bin/env bash
+d={d}
+for a in "$@"; do
+    case "$a" in
+        {pattern}) if [ ! -e "$d/at" ]; then
+            : >"$d/at"
+            while [ ! -e "$d/go" ]; do sleep 0.05; done
+        fi ;;
+    esac
+done
+PATH={path} exec {cmd} "$@"
+""")
+    os.chmod(shim, 0o755)
+    return d + os.pathsep + path, d
+
+
+def wait_for(cond, seconds=30):
+    end = time.time() + seconds
+    while not cond() and time.time() < end:
+        time.sleep(0.05)
+    return cond()
+
+
+def start(env):
+    return subprocess.Popen(
+        [W["fidelity"]],
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+
+
+def abandoned_lock(cache, pid):
+    """A lock.d as a killed run leaves it: with its dead pid, or (pid None) with
+    no pid and untouched for ten minutes."""
+    lock = os.path.join(cache, "swarm-routing/checkouts/github/main/lock.d")
+    os.makedirs(lock)
+    if pid is None:
+        old = time.time() - 600
+        os.utime(lock, (old, old))
+    else:
+        with open(os.path.join(lock, "pid"), "w") as f:
+            f.write(f"{pid}\n")
+    return lock
+
+
+def check_two_waiters(base, plain, label, pid):
+    """Two waiters find the same abandoned lock. The slow one is stopped after
+    its checks, right before it acts on the lock; the fast one takes the lock and
+    is stopped inside its fetch. The slow one then goes on: it must wait."""
+    name = "two-" + label.replace(" ", "-")
+    cache = os.path.join(base, "cache-" + name)
+    lock = abandoned_lock(cache, pid)
+    # the step that acts on the lock: `rm -rf .../lock.d` or a link into lock.d
+    slow_path, slow = pause_path(base, name + "-slow", plain, "rm", "*/lock.d")
+    slow_path, _ = pause_path(base, name + "-slow", plain, "ln", "*/lock.d/*")
+    fast_path, fast = pause_path(base, name + "-fast", plain, "git", "fetch")
+    a = b = None
+    try:
+        b = start(env_for(base, cache, slow_path))
+        at_b = wait_for(lambda: os.path.exists(os.path.join(slow, "at")))
+        a = start(env_for(base, cache, fast_path))
+        at_a = wait_for(lambda: os.path.exists(os.path.join(fast, "at")))
+        open(os.path.join(slow, "go"), "w").close()
+        time.sleep(3)
+        held = b.poll() is None and a.poll() is None and os.path.isdir(lock)
+        open(os.path.join(fast, "go"), "w").close()
+        out_a, err_a = a.communicate(timeout=60)
+        out_b, err_b = b.communicate(timeout=60)
+        check(
+            at_b and at_a and held,
+            f"without flock, two waiters on a lock with {label}: the slow one waits for"
+            f" the fast one, whose lock it leaves alone: {at_b} {at_a} {held}",
+        )
+        check(
+            a.returncode == b.returncode == 0
+            and out_a.startswith("B ")
+            and out_b.startswith("B ")
+            and not os.path.exists(lock),
+            f"without flock, two waiters on a lock with {label}: both end well and the lock"
+            f" is gone: {err_a.strip()!r} {err_b.strip()!r}",
+        )
+    finally:
+        for p in (a, b):
+            if p and p.poll() is None:
+                os.killpg(p.pid, signal.SIGKILL)
+                p.communicate()
 
 
 def main():
@@ -261,7 +373,7 @@ def main():
         check(
             r.returncode == 0
             and r.stdout.startswith("B ")
-            and "removing the lock left by process" in r.stderr
+            and "taking over the lock left by process" in r.stderr
             and not os.path.exists(lock)
             and time.time() - t0 < 60,
             f"without flock, a lock left by a killed run is taken over: {r.stderr.strip()!r}",
@@ -287,7 +399,7 @@ def main():
         check(
             r.returncode == 0
             and r.stdout.startswith("B ")
-            and "removing a lock with no pid" in r.stderr
+            and "taking over a lock with no pid" in r.stderr
             and not os.path.exists(lock)
             and time.time() - t0 < 60,
             f"without flock, an old lock with no pid is taken over: {r.stderr.strip()!r}",
@@ -306,10 +418,35 @@ def main():
         os.killpg(waiter.pid, signal.SIGKILL)
         _, err = waiter.communicate(timeout=30)
         check(
-            waiting and "removing" not in err,
+            waiting and "taking over" not in err,
             f"without flock, a fresh lock with no pid is waited on: {err.strip()!r}",
         )
         os.rmdir(lock)
+
+        # Two waiters on one abandoned lock (#125).
+        check_two_waiters(base, nopid_path, "a dead pid", dead.pid)
+        check_two_waiters(base, nopid_path, "no pid", None)
+
+        # A run killed after it took over an abandoned lock is taken over in turn.
+        cache = os.path.join(base, "cache-chain")
+        lock = abandoned_lock(cache, dead.pid)
+        path, d = pause_path(base, "chain", nopid_path, "git", "fetch")
+        p = start(env_for(base, cache, path))
+        at = wait_for(lambda: os.path.exists(os.path.join(d, "at")))
+        os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
+        left = os.path.isdir(lock)
+        r = subprocess.run(
+            [W["fidelity"]],
+            env=env_for(base, cache, nopid_path),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        check(
+            at and left and r.returncode == 0 and not os.path.exists(lock),
+            f"without flock, a lock whose second owner was killed is taken over: {r.stderr.strip()!r}",
+        )
 
         # token-audit installed alone: offline falls back to the last snapshot.
         alone = os.path.join(base, "installed/token-audit/scripts")

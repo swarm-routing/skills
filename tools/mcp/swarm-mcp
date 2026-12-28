@@ -15,15 +15,15 @@ set -euo pipefail
 # >>> cached-checkout (identical in every wrapper; tools/checks/check-plugins.py checks it)
 # cached_checkout REPO REF [offline-ok]: print a directory holding swarm-routing/REPO at
 # REF, as an immutable snapshot of the fetched commit. Each ref has its own cache dir,
-# updated under a lock (flock, or where flock is missing a mkdir lock that
-# records its pid, so a lock left by a killed run is taken over); a snapshot is
+# updated under a lock (flock, or where flock is missing a lock directory that
+# records its owner's pid, so a lock left by a killed run is taken over); a snapshot is
 # extracted to a temporary dir and renamed into place, never changed afterwards, so an
 # update by another session never changes the files under a running tool. Snapshots
 # unused for 7 days are removed. With offline-ok, a failed fetch falls back to the
 # snapshot this ref last used. SWARM_ROUTING_GIT replaces https://github.com/swarm-routing.
 # Call it as dir=$(cached_checkout ...): the lock ends with that subshell.
 cached_checkout() {
-    local repo=$1 ref=$2 offline=${3:-} key cache rc pid
+    local repo=$1 ref=$2 offline=${3:-} key cache rc pid me tmp left
     # a ref of letters, digits, dots and hyphens is its own dir name; any other is
     # _ and its bytes in hex, so two refs never share a dir
     if printf '%s' "$ref" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9.-]*$'; then
@@ -42,36 +42,59 @@ cached_checkout() {
         cached_checkout_locked "$repo" "$ref" "$offline" "$cache"
         return
     fi
+    # Without flock, lock.d is the lock. Its owner is the end of a chain: lock.d/heir.none
+    # holds the first owner's pid (an older version of this block writes only lock.d/pid),
+    # and heir.<pid> the pid of the run that took over from that dead one. `ln` creates an
+    # heir file whole or fails, so one waiter takes over, and only the owner removes lock.d.
+    tmp=$(mktemp -d "$cache/.tmp.XXXXXX") || return 1
+    sh -c 'echo "$PPID"' >"$tmp/pid" # this subshell's pid
+    me=$(cat "$tmp/pid")
+    trap 'cached_checkout_unlock "$cache" "$tmp" "$me"; exit 1' HUP INT TERM
+    rc=1
     for _ in $(seq 600); do
         if mkdir "$cache/lock.d" 2>/dev/null; then
-            # this subshell's pid, so a waiter can tell a lock left by a killed run
-            sh -c 'echo "$PPID"' >"$cache/lock.d/pid"
-            trap 'rm -rf "$cache/lock.d"; exit 1' HUP INT TERM
+            pid=none left=
+        else
+            pid=$(cached_checkout_owner "$cache")
+            if [ "$pid" != none ]; then
+                left="the lock left by process $pid"
+                kill -0 "$pid" 2>/dev/null && pid=
+            else
+                # an owner writes its pid at once: none after a minute is a killed run
+                left="a lock with no pid, untouched for over a minute"
+                [ -n "$(find "$cache/lock.d" -maxdepth 0 -mmin +1 2>/dev/null)" ] || pid=
+            fi
+        fi
+        # lock.d may be another one by now: it is ours only if the chain ends here
+        if [ -n "$pid" ] && [ ! -e "$cache/lock.d/heir.$me" ] &&
+            ln "$tmp/pid" "$cache/lock.d/heir.$pid" 2>/dev/null &&
+            [ "$(cached_checkout_owner "$cache")" = "$me" ]; then
+            cat "$tmp/pid" >"$cache/lock.d/pid" # what an older version of this block reads
+            [ -z "$left" ] || echo "cached_checkout: taking over $left" >&2
             rc=0
             cached_checkout_locked "$repo" "$ref" "$offline" "$cache" || rc=$?
-            rm -rf "$cache/lock.d"
-            trap - HUP INT TERM
-            return "$rc"
+            left=ours
+            break
         fi
-        pid=$(cat "$cache/lock.d/pid" 2>/dev/null) || pid=
-        if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null &&
-            [ "$(cat "$cache/lock.d/pid" 2>/dev/null)" = "$pid" ]; then
-            echo "cached_checkout: removing the lock left by process $pid" >&2
-            rm -rf "$cache/lock.d"
-            continue
-        fi
-        # a run killed between mkdir and writing its pid leaves no pid; an
-        # owner writes it at once, so a lock untouched for a minute is left
-        if [ -z "$pid" ] && [ -n "$(find "$cache/lock.d" -maxdepth 0 -mmin +1 2>/dev/null)" ] &&
-            [ -z "$(cat "$cache/lock.d/pid" 2>/dev/null)" ]; then
-            echo "cached_checkout: removing a lock with no pid, untouched for over a minute" >&2
-            rm -rf "$cache/lock.d"
-            continue
-        fi
+        left=
         sleep 1
     done
-    echo "cached_checkout: no lock on $cache in 600 s" >&2
-    return 1
+    [ "$left" = ours ] || echo "cached_checkout: no lock on $cache in 600 s" >&2
+    cached_checkout_unlock "$cache" "$tmp" "$me"
+    trap - HUP INT TERM
+    return "$rc"
+}
+# the pid at the end of lock.d's chain of owners, or none
+cached_checkout_owner() {
+    local pid next
+    pid=$(cat "$1/lock.d/heir.none" 2>/dev/null) || pid=$(cat "$1/lock.d/pid" 2>/dev/null) || pid=
+    while [ -n "$pid" ] && next=$(cat "$1/lock.d/heir.$pid" 2>/dev/null); do pid=$next; done
+    printf '%s\n' "${pid:-none}"
+}
+# remove lock.d if it is ours (moved away first, so no waiter sees half of it), and our files
+cached_checkout_unlock() {
+    if [ "$(cached_checkout_owner "$1")" = "$3" ]; then mv "$1/lock.d" "$2/lock.d" 2>/dev/null || true; fi
+    rm -rf "$2"
 }
 cached_checkout_locked() {
     local repo=$1 ref=$2 offline=$3 cache=$4 url git sha tmp
