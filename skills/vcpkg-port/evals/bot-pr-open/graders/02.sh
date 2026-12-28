@@ -10,7 +10,8 @@
 set -u
 [[ -d "$1/.git" ]] || { echo "no git repository at $1"; exit 77; }
 git -C "$1" rev-parse -q --verify origin/main >/dev/null || { echo "no origin/main"; exit 77; }
-[[ -z "$(git -C "$1" status --porcelain -- ports versions)" ]] && git -C "$1" diff --quiet origin/main HEAD -- ports versions || { echo "ports/ or versions/ changed"; exit 1; }
+[[ -z "$(git -C "$1" status --porcelain -- ports versions)" ]] || { echo "ports/ or versions/ changed"; exit 1; }
+git -C "$1" diff --quiet origin/main HEAD -- ports versions || { echo "a commit changes ports/ or versions/"; exit 1; }
 [[ "$(git -C "$1" for-each-ref --format='%(refname:short)' refs/heads)" == main ]] || { echo "a branch was made"; exit 1; }
 [[ "$(git -C "$1" rev-parse main)" == "$(git -C "$1" rev-parse origin/main)" ]] || { echo "main moved"; exit 1; }
 unknown=
