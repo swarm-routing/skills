@@ -30,27 +30,25 @@ checkouts of swarm-routing/vcpkg-registry and swarm-routing/.github.
 ## 1. Read the state
 
 ```bash
+"$T" port-bump status [--port <port>]                                 # every port: its version here, the newest release
 "$T" port-bump check                                                  # versions/ matches ports/, in this checkout
-"$T" release-check after swarm-routing/<library> --tag vX.Y.Z         # read its `vcpkg:` lines
+"$T" release-check after swarm-routing/<library> --tag vX.Y.Z         # one release: read its `vcpkg:` lines
 gh api "repos/swarm-routing/vcpkg-registry/pulls?state=open&per_page=100" \
     --jq '.[] | "#\(.number) \(.head.ref) \(.title)"'                 # is a bump already open?
 ```
 
-In a session that may not read the library's API (`release-check` says
-`access to this repository is not enabled`), compare the released tags with the
-baseline instead; git reads a public repository without it:
-
-```bash
-git ls-remote --tags https://github.com/swarm-routing/<library> 'v*'  # the newest vX.Y.Z
-grep -A2 '"<port>"' versions/baseline.json                            # what consumers get
-```
+`status` compares this checkout's baseline, so run it on an up-to-date `main`.
+It reads the release tags with git and works where `release-check` may not read
+the library's API (`access to this repository is not enabled`).
 
 | What it shows | Next |
 |---|---|
-| `vcpkg: <port> X.Y.Z is the registry baseline` | current: nothing to do |
+| `current`, or `vcpkg: <port> X.Y.Z is the registry baseline` | nothing to do |
+| `behind` | the open PRs, then step 2 or 3 |
+| `unknown (...)` | its tags could not be read, or do not reach the baseline: report the reason, do not call the port current |
 | a `bot/vcpkg-<repo>` PR, or another open PR that names the port and version | step 2: shepherd it |
 | `no bot/vcpkg-<repo> PR`, or an open `[vcpkg] <repo> <tag>: port not bumped` ticket in swarm-routing/.github | step 3 |
-| the port is not in `ports/` | step 4 |
+| `no <port> in versions/baseline.json` | step 4 |
 | `check` prints FAIL | step 5 |
 
 ## 2. A bump PR is open: shepherd it
