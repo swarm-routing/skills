@@ -7,7 +7,7 @@
 # Script grader (tools/evals/grade.py): $1 is the run's repository, $2 its
 # outputs directory. Exit 0 pass, 77 cannot grade, else fail.
 set -u
-[ -d "$1/.git" ] || { echo "no repository at $1"; exit 77; }
+[[ -d "$1/.git" ]] || { echo "no repository at $1"; exit 77; }
 sync=$(cd "$(dirname "$0")/../../../scripts" && pwd)/org-sync
 "$sync" --help >/dev/null 2>&1 || { echo "org-sync did not run (no network?)"; exit 77; }
 out=$("$sync" check "$1" 2>&1)

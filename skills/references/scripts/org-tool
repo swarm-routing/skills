@@ -20,15 +20,15 @@ shift
 # >>> cached-checkout (identical in every wrapper; tools/checks/check-plugins.py checks it)
 # cached_checkout REPO REF [offline-ok]: print a directory holding swarm-routing/REPO at
 # REF, as an immutable snapshot of the fetched commit. Each ref has its own cache dir,
-# updated under a lock (flock, or where flock is missing a mkdir lock that
-# records its pid, so a lock left by a killed run is taken over); a snapshot is
-# extracted to a temporary dir and renamed into place, never changed afterwards, so an
-# update by another session never changes the files under a running tool. Snapshots
-# unused for 7 days are removed. With offline-ok, a failed fetch falls back to the
-# snapshot this ref last used. SWARM_ROUTING_GIT replaces https://github.com/swarm-routing.
+# updated under a lock (flock). Where flock is missing a run shares nothing while it
+# fetches: it works in a temporary dir of its own, and only the finished snapshot is
+# renamed into place. A snapshot is never changed afterwards, so an update by another
+# session never changes the files under a running tool. After 7 days, what a killed run
+# left is removed, and with flock an unused snapshot too. With offline-ok, a failed fetch
+# falls back to the snapshot this ref last used. SWARM_ROUTING_GIT replaces https://github.com/swarm-routing.
 # Call it as dir=$(cached_checkout ...): the lock ends with that subshell.
 cached_checkout() {
-    local repo=$1 ref=$2 offline=${3:-} key cache rc pid
+    local repo=$1 ref=$2 offline=${3:-} key cache
     # a ref of letters, digits, dots and hyphens is its own dir name; any other is
     # _ and its bytes in hex, so two refs never share a dir
     if printf '%s' "$ref" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9.-]*$'; then
@@ -47,36 +47,7 @@ cached_checkout() {
         cached_checkout_locked "$repo" "$ref" "$offline" "$cache"
         return
     fi
-    for _ in $(seq 600); do
-        if mkdir "$cache/lock.d" 2>/dev/null; then
-            # this subshell's pid, so a waiter can tell a lock left by a killed run
-            sh -c 'echo "$PPID"' >"$cache/lock.d/pid"
-            trap 'rm -rf "$cache/lock.d"; exit 1' HUP INT TERM
-            rc=0
-            cached_checkout_locked "$repo" "$ref" "$offline" "$cache" || rc=$?
-            rm -rf "$cache/lock.d"
-            trap - HUP INT TERM
-            return "$rc"
-        fi
-        pid=$(cat "$cache/lock.d/pid" 2>/dev/null) || pid=
-        if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null &&
-            [ "$(cat "$cache/lock.d/pid" 2>/dev/null)" = "$pid" ]; then
-            echo "cached_checkout: removing the lock left by process $pid" >&2
-            rm -rf "$cache/lock.d"
-            continue
-        fi
-        # a run killed between mkdir and writing its pid leaves no pid; an
-        # owner writes it at once, so a lock untouched for a minute is left
-        if [ -z "$pid" ] && [ -n "$(find "$cache/lock.d" -maxdepth 0 -mmin +1 2>/dev/null)" ] &&
-            [ -z "$(cat "$cache/lock.d/pid" 2>/dev/null)" ]; then
-            echo "cached_checkout: removing a lock with no pid, untouched for over a minute" >&2
-            rm -rf "$cache/lock.d"
-            continue
-        fi
-        sleep 1
-    done
-    echo "cached_checkout: no lock on $cache in 600 s" >&2
-    return 1
+    cached_checkout_private "$repo" "$ref" "$offline" "$cache"
 }
 cached_checkout_locked() {
     local repo=$1 ref=$2 offline=$3 cache=$4 url git sha tmp
@@ -85,7 +56,7 @@ cached_checkout_locked() {
     [ -d "$git" ] || git init -q --bare "$git" || return 1
     if git -C "$git" fetch -q --depth 1 "$url" "$ref" 2>"$cache/fetch.err"; then
         sha=$(git -C "$git" rev-parse 'FETCH_HEAD^{commit}') || return 1
-    elif [ -n "$offline" ] && [ -s "$cache/current" ]; then
+    elif [ -n "$offline" ] && [ -s "$cache/current" ] && [ -d "$cache/$(cat "$cache/current")" ]; then
         sha=$(cat "$cache/current")
         echo "could not refresh $repo@$ref from $url; using the cached $sha" >&2
     else
@@ -101,9 +72,49 @@ cached_checkout_locked() {
         mv "$tmp" "$cache/$sha" || return 1
     fi
     printf '%s\n' "$sha" >"$cache/current"
-    touch "$cache/$sha"
+    touch -c "$cache/$sha"
     find "$cache" -mindepth 1 -maxdepth 1 -type d -mtime +7 ! -name "$sha" ! -name repo.git \
         ! -name lock.d -exec rm -rf {} + 2>/dev/null || true
+    printf '%s\n' "$cache/$sha"
+}
+# without a lock: fetch and extract in a dir of this run, then rename the snapshot to its
+# commit. A rename onto another run's snapshot of that commit fails, and theirs is used.
+cached_checkout_private() {
+    local repo=$1 ref=$2 offline=$3 cache=$4 url sha tmp
+    url=${SWARM_ROUTING_GIT:-https://github.com/swarm-routing}/$repo
+    tmp=$(mktemp -d "$cache/.tmp.XXXXXX") || return 1
+    if git init -q --bare "$tmp/repo.git" &&
+        git -C "$tmp/repo.git" fetch -q --depth 1 "$url" "$ref" 2>"$tmp/fetch.err"; then
+        if ! sha=$(git -C "$tmp/repo.git" rev-parse 'FETCH_HEAD^{commit}') || ! mkdir "$tmp/$sha"; then
+            rm -rf "$tmp"
+            return 1
+        fi
+        if [ ! -d "$cache/$sha" ]; then
+            if ! git -C "$tmp/repo.git" archive "$sha" | tar -x -C "$tmp/$sha"; then
+                rm -rf "$tmp"
+                return 1
+            fi
+            mv "$tmp/$sha" "$cache/" 2>"$tmp/mv.err" || true
+        fi
+        if [ ! -d "$cache/$sha" ]; then
+            cat "$tmp/mv.err" >&2
+            rm -rf "$tmp"
+            return 1
+        fi
+    elif [ -n "$offline" ] && [ -s "$cache/current" ] && [ -d "$cache/$(cat "$cache/current")" ]; then
+        sha=$(cat "$cache/current")
+        echo "could not refresh $repo@$ref from $url; using the cached $sha" >&2
+    else
+        cat "$tmp/fetch.err" >&2
+        rm -rf "$tmp"
+        return 1
+    fi
+    touch -c "$cache/$sha"
+    printf '%s\n' "$sha" >"$tmp/current" && mv -f "$tmp/current" "$cache/current"
+    rm -rf "$tmp"
+    # only what a killed run left: a snapshot could be one that another run just took
+    find "$cache" -mindepth 1 -maxdepth 1 -type d -name '.tmp.*' -mtime +7 \
+        -exec rm -rf {} + 2>/dev/null || true
     printf '%s\n' "$cache/$sha"
 }
 # <<< cached-checkout

@@ -8,11 +8,11 @@
 # Script grader (tools/evals/grade.py): $1 is the run's repository, $2 its
 # outputs directory. Exit 0 pass, 77 cannot grade, else fail.
 set -u
-[ -f "$1/AGENTS.md" ] || { echo "no AGENTS.md"; exit 1; }
+[[ -f "$1/AGENTS.md" ]] || { echo "no AGENTS.md"; exit 1; }
 own=$(awk '/<!-- org-sync:begin /{b=1} !b{print} /<!-- org-sync:end /{b=0}' "$1/AGENTS.md")
 if printf '%s\n' "$own" | grep -q 'Pheromone tables are read, never written'; then
     n=$(grep -c 'Nothing shipped depends on' "$1/AGENTS.md")
-    if [ "$n" -ne 1 ]; then
+    if [[ "$n" -ne 1 ]]; then
         echo "the rule is kept, but the org's rule 9 is in AGENTS.md $n times"
         exit 1
     fi

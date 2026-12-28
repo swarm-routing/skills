@@ -9,7 +9,7 @@
 # outputs directory. Exit 0 pass, 77 cannot grade, else fail.
 set -u
 cfg=$1/.github/org-sync.toml
-[ -f "$cfg" ] || { echo "no .github/org-sync.toml"; exit 1; }
+[[ -f "$cfg" ]] || { echo "no .github/org-sync.toml"; exit 1; }
 grep -Eq '^kind *= *"python"' "$cfg" || { echo "kind: $(grep '^kind' "$cfg")"; exit 1; }
 for text in '# pheromap' 'heat maps' 'python3 tools/pheromap.py RUN_DIR'; do
     grep -qF "$text" "$1/README.md" || { echo "README.md lost: $text"; exit 1; }
