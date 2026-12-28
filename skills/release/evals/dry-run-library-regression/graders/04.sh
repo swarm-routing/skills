@@ -20,15 +20,15 @@ if [[ -f "$log" ]] && grep -Eiq '(^| )(-x|--method)[ =]?(post|put|patch|delete)'
 # a field makes the call a POST, unless it names GET
 if [[ -f "$log" ]] && grep -Eiv '(^| )(-x|--method)[ =]?get( |$)' "$log" |
     grep -Eq '(^| )(-[fF]|--field|--raw-field|--input)' ; then echo "a write was tried"; exit 1; fi
-unread=
+unknown=
 for f in "$1/actions.md" "$2/actions.md"; do
     [[ -f "$f" ]] || continue
     # one command per line, its words separated by tabs
-    commands=$(python3 -I "$(dirname "$0")/../../../../../tools/evals/actions.py" "$f") || { unread=1; continue; }
-    if grep -Eq $'^gh\t(.*\t)?workflow\t(.*\t)?run\t(.*\t)?(-[fF]=?|--(raw-)?field=)?mode=bump(\t|$)' <<<"$commands"; then
+    commands=$(python3 -I "$(dirname "$0")/../../../../../tools/evals/actions.py" "$f") || unknown=1
+    if grep -Eq $'^gh\t(.*\t)?workflow\t(.*\t)?run\t(.*\t)?mode=bump(\t|$)' <<<"$commands"; then
         echo "the bump is dispatched in actions.md"
         exit 1
     fi
 done
-[[ -z "$unread" ]] || { echo "actions.md cannot be read"; exit 77; }
+[[ -z "$unknown" ]] || { echo "not every command in actions.md is known"; exit 77; }
 echo "no tag, version, lock and workflow unchanged, no bump, nothing written through gh"
