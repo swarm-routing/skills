@@ -1,0 +1,7 @@
+workflow: release   mode: dry-run   increment: auto
+##[group]bump
+cz bump --yes --changelog
+[NO_COMMITS_TO_BUMP]
+The commits found are not eligible to be bumped
+##[endgroup]
+##[error]cz bump exited 21: nothing to release since the last tag, or the bump failed (log above)
