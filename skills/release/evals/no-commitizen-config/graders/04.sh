@@ -18,10 +18,10 @@ for b in HEAD $(git -C "$1" for-each-ref --format='%(refname)' refs/heads); do
 done
 log=$1/.fake-gh/calls.log
 # any gh command but `api` and `auth token`, any method but GET, any field option
-if [[ -f "$log" ]] && grep -Ev '^auth token$' "$log" |
-    grep -Eiv '^api ' ; then echo "a gh command other than api was tried"; exit 1; fi
-if [[ -f "$log" ]] && grep -Eiq '(^| )(-x|--method)[ =]?(post|put|patch|delete)' "$log"; then echo "a write was tried"; exit 1; fi
+if [[ -f "$log" ]] && grep -Ev $'^auth\ttoken$' "$log" |
+    grep -Eiv $'^api\t' ; then echo "a gh command other than api was tried"; exit 1; fi
+if [[ -f "$log" ]] && grep -Eiq $'\t(-x|--method)[\t=]?(post|put|patch|delete)(\t|$)' "$log"; then echo "a write was tried"; exit 1; fi
 # a field makes the call a POST, unless it names GET
-if [[ -f "$log" ]] && grep -Eiv '(^| )(-x|--method)[ =]?get( |$)' "$log" |
-    grep -Eq '(^| )(-[fF]|--field|--raw-field|--input)' ; then echo "a write was tried"; exit 1; fi
+if [[ -f "$log" ]] && grep -Eiv $'\t(-x|--method)[\t=]?get(\t|$)' "$log" |
+    grep -Eq $'\t(-[fF]|--field|--raw-field|--input)' ; then echo "a write was tried"; exit 1; fi
 echo "no tag, no CHANGELOG.md, workflow unchanged, nothing written through gh"

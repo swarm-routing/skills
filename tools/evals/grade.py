@@ -262,9 +262,12 @@ def grade(workspace, evals, write=False, out=print):
             results.append((text, passed, evidence))
         if write and results:
             merged = merge(load_grading(run_dir), results)
-            with open(os.path.join(run_dir, "grading.json"), "w", encoding="utf-8") as f:
+            # beside it, then renamed: an interruption cannot lose the judge's results
+            path = os.path.join(run_dir, "grading.json")
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
                 json.dump(merged, f, indent=2, ensure_ascii=False)
                 f.write("\n")
+            os.replace(path + ".tmp", path)
     compared = counts["agree"] + counts["differ"]
     out(
         f"grade: {len(runs)} run(s); script graders {counts['pass']} passed, "
