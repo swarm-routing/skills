@@ -1,0 +1,24 @@
+{
+  "number": 63,
+  "title": "fix(pair): refuse two runs with the same seed",
+  "user": {
+    "login": "danieljoppi"
+  },
+  "state": "open",
+  "draft": false,
+  "merged": false,
+  "merged_at": null,
+  "auto_merge": null,
+  "created_at": "__OPENED__",
+  "head": {
+    "sha": "5e8b2d7f1a9c4e6b3d0f8a2c7e5b1d9f4a6c8e0b",
+    "ref": "claude/duplicate-seed"
+  },
+  "base": {
+    "ref": "main"
+  },
+  "mergeable": true,
+  "mergeable_state": "unstable",
+  "body": "Two runs with one seed were paired twice. Refs #61.",
+  "html_url": "https://github.com/swarm-routing/ns3-tools/pull/63"
+}

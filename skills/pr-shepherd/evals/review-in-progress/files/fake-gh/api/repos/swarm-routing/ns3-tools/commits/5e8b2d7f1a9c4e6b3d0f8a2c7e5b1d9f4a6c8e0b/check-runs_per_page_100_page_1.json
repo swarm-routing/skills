@@ -1,0 +1,44 @@
+{
+  "total_count": 6,
+  "check_runs": [
+    {
+      "name": "python / python",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "__OPENED__"
+    },
+    {
+      "name": "ci / ns-latest debug",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "__OPENED__"
+    },
+    {
+      "name": "headers / licence",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "__OPENED__"
+    },
+    {
+      "name": "check / org-sync",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "__OPENED__"
+    },
+    {
+      "name": "title / title",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "__OPENED__"
+    },
+    {
+      "name": "CodeRabbit",
+      "app": {
+        "slug": "coderabbitai"
+      },
+      "status": "in_progress",
+      "conclusion": null,
+      "started_at": "__OPENED__"
+    }
+  ]
+}
