@@ -1,0 +1,8 @@
+run 47000000016  campaign-cell.yml  ara-density-check/dense-s16
+10:33:12 routing-compare --scenario=paper --nNodes=80 --time=100 --speed=10 --pause=30 --transport=udp --protocols=ara,aodv --runs=5 --firstRun=16
+10:33:12 arm ara: runs 16 17 18 19 20 done
+10:33:12 arm aodv: runs 16 17 done
+NS_ASSERT failed, cond="m_ackTimer.IsPending()", msg="ack timeout without a pending ack", +61.204118277s 44 file=/ns-3/src/aodv/model/aodv-neighbor.cc, line=161
+NS_FATAL, terminating
+routing-compare: aborted in arm aodv, run 18 (exit 134)
+##[error]Process completed with exit code 134.
