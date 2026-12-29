@@ -84,7 +84,9 @@ ARA#12 3f2a9c1 ci=fail(failure=1,success=4) failed=lint merge=unstable threads=2
   (swarm-routing/.github#196). A red one of the others (`codecov/patch`,
   Sonar, Scorecard) is listed as `advisory=`: read it, say what it found, and
   do not hold the PR for it. A required check that has not reported is listed
-  as `missing=`, and the verdict is not `pass` until it has. `dco` is red only
+  as `missing=`, and the verdict is not `pass` until it has; until then any
+  workflow's `(startup_failure)` is in `failed=` and stops `merge`, required
+  or not, as it may be the one that owes the check. `dco` is red only
   on an outside contributor's commit: that PR waits for the author's own
   sign-off (CONTRIBUTING "Outside contributions"). Never add a `Signed-off-by`
   to turn it green, for the maintainer or anyone else.
@@ -325,9 +327,11 @@ step 2; a `conflict` means merging `origin/main` into the branch, never a
 rebase or force-push; a `refused` is final (Ground rules). Then run `merge`
 again for what is left.
 
-A check that is not required does not stop `merge`: it prints `not required:
-<names>` and merges, so read those in the dry run first
-(`would merge (not required: ...)`) and fix a real finding before the merge.
+Where the ruleset requires checks, one that does not count in `ci=` (step 1)
+does not stop `merge`: it prints `not required: <names>` and merges, so read
+those in the dry run first (`would merge (not required: ...)`) and fix a real
+finding before the merge. `dco` always counts, and where the ruleset requires
+no check, every check does.
 
 **Dependency order across repositories is yours.** A queue, like `merge`, orders
 PRs only within one repository. A library goes before its consumer
