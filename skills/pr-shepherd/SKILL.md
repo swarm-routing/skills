@@ -79,16 +79,17 @@ ARA#12 3f2a9c1 ci=fail(failure=1,success=4) failed=lint merge=unstable threads=2
 ```
 
 - `ci=` gives the verdict (fail > pending > pass, `none` when nothing
-  reported), then the count of each conclusion and the failed checks. It
-  counts every check, required or not. Only the checks the `main` ruleset
-  requires gate a merge (`gh api repos/<owner>/<repo>/rules/branches/main`,
-  the `required_status_checks` rule); a red `codecov/patch`, Sonar,
-  Scorecard or `dco` is report-only: read it, say what it found, and do not
-  hold the PR for it. `dco` is red on every agent-made commit until
-  swarm-routing/.github#212 is decided; never add a `Signed-off-by` to turn
-  it green, for the maintainer or anyone else. A red `dco` on an outside
-  contributor's commit is different: that PR waits for the author's own
-  sign-off (CONTRIBUTING "Outside contributions").
+  reported), then the count of each conclusion and the failed checks. Where
+  the `main` ruleset requires checks, only those and `dco` make the verdict
+  (swarm-routing/.github#196). A red one of the others (`codecov/patch`,
+  Sonar, Scorecard) is listed as `advisory=`: read it, say what it found, and
+  do not hold the PR for it. A required check that has not reported is listed
+  as `missing=`, and the verdict is not `pass` until it has; until then any
+  workflow's `(startup_failure)` is in `failed=` and stops `merge`, required
+  or not, as it may be the one that owes the check. `dco` is red only
+  on an outside contributor's commit: that PR waits for the author's own
+  sign-off (CONTRIBUTING "Outside contributions"). Never add a `Signed-off-by`
+  to turn it green, for the maintainer or anyone else.
 - `merge=` is GitHub's mergeable_state. `unknown` means it has not been
   computed yet: read it again later. `behind` means `main` moved on; the
   rulesets no longer require an up-to-date branch (swarm-routing/.github#205),
@@ -148,8 +149,9 @@ Run the repository's own checks locally (AGENTS.md Build & verify, usually
 ```
 
 `wait` exits 2 if checks are still pending at the timeout. Read the `failed=`
-names. A failure your change caused goes back to step 2. A failure on `main`
-too, or an infrastructure flake, is reported to the user, not worked around.
+names and the `advisory=` ones. A failure your change caused goes back to
+step 2. A failure on `main` too, or an infrastructure flake, is reported to
+the user, not worked around.
 A failure that is a bug in ns-3 itself, or a regression in a published
 library, gets its ticket first, before more investigation: the `rcapa` skill.
 A new review round may add threads: start again from step 1.
@@ -309,8 +311,8 @@ or closed; merges a `behind` PR as it is, updating the branch first
 (a merge of `main`, never a force-push) only where the ruleset requires an
 up-to-date branch or with `--update` (you judged that `main` changed what
 the PR touches: a template, a workflow, a required check); waits until every
-check on the head is complete, a required check that has not reported
-counting as pending; waits for CodeRabbit's review (at most
+check that counts in `ci=` is complete, a required check that has not
+reported counting as pending; waits for CodeRabbit's review (at most
 `--review-timeout` seconds after the PR opened, then `warning: ...; going on
 without it`); squash-merges pinned to the head SHA with the title
 `<PR title> (#n)`; and only then starts that repository's next PR.
@@ -325,12 +327,11 @@ step 2; a `conflict` means merging `origin/main` into the branch, never a
 rebase or force-push; a `refused` is final (Ground rules). Then run `merge`
 again for what is left.
 
-If `merge` stops only on `failing:` or pending checks that the ruleset does
-not require (a report-only `codecov/patch`, or `dco` on agent commits;
-swarm-routing/.github#196), every required check is green and no thread is
-open, squash-merge that PR pinned to its head, as `merge` would:
-`gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=squash
--f sha=<head> -f commit_title="<PR title> (#<n>)"`. A refusal is final.
+Where the ruleset requires checks, one that does not count in `ci=` (step 1)
+does not stop `merge`: it prints `not required: <names>` and merges, so read
+those in the dry run first (`would merge (not required: ...)`) and fix a real
+finding before the merge. `dco` always counts, and where the ruleset requires
+no check, every check does.
 
 **Dependency order across repositories is yours.** A queue, like `merge`, orders
 PRs only within one repository. A library goes before its consumer
