@@ -35,7 +35,7 @@ on a FAIL:
 | README | `# Title` first; the badges are org-sync's table: `\| Group \| Badges \|`, one row per group in order (Build, Quality, Release, Trust, Stack, Community & docs) | FAIL |
 | README | a badge outside that table (written by hand) | WARN |
 | README | an explanation (a paragraph of 2+ sentences) near the top | WARN |
-| README | a link to its site page `https://swarm-routing.github.io/arena/<id>/` (AntHocNet: its game); for ns-3 repos, the `ns3-dev` image | WARN |
+| README | a link to its site page `https://swarm-routing.github.io/projects/<id>/` (AntHocNet: its game); for ns-3 repos, the `ns3-dev` image | WARN |
 | README | `## Epics`, a licence section linking LICENSING.md, a link to AGENTS.md or CONTRIBUTING.md | WARN |
 | README, AGENTS.md | layout blocks naming directories that do not exist and are not marked planned; README and AGENTS.md status words that disagree | WARN |
 | AGENTS.md | the org's sections (What this repo is … Where to look) | FAIL |
