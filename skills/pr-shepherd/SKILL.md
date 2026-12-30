@@ -89,7 +89,8 @@ ARA#12 3f2a9c1 ci=fail(failure=1,success=4) failed=lint merge=unstable threads=2
   or not, as it may be the one that owes the check. `dco` is red only
   on an outside contributor's commit: that PR waits for the author's own
   sign-off (CONTRIBUTING "Outside contributions"). Never add a `Signed-off-by`
-  to turn it green, for the maintainer or anyone else.
+  to turn it green, for the maintainer or anyone else. `dco (startup_failure)`
+  is not a missing sign-off but a workflow that never started: report it.
 - `merge=` is GitHub's mergeable_state. `unknown` means it has not been
   computed yet: read it again later. `behind` means `main` moved on; the
   rulesets no longer require an up-to-date branch (swarm-routing/.github#205),
@@ -330,7 +331,9 @@ again for what is left.
 Where the ruleset requires checks, one that does not count in `ci=` (step 1)
 does not stop `merge`: it prints `not required: <names>` and merges, so read
 those in the dry run first (`would merge (not required: ...)`) and fix a real
-finding before the merge. `dco` always counts, and where the ruleset requires
+finding before the merge. A dry run that prints `would wait: ...` does not
+name them: read `advisory=` from `pr-status list` instead. One that turns red
+later is read after the merge and reported. `dco` always counts, and where the ruleset requires
 no check, every check does.
 
 **Dependency order across repositories is yours.** A queue, like `merge`, orders
